@@ -8,22 +8,25 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
   <style>
     :root {
-      --bg: #f3efe6;
-      --surface: #fbf9f5;
-      --card: #f7f4ec;
-      --border: #e2ddd2;
-      --text: #18221d;
-      --muted: #55615b;
+      --bg: #f6f4ef;
+      --surface: #ffffff;
+      --card: #f2efe9;
+      --border: #e3dfd6;
+      --text: #161b18;
+      --muted: #5b6660;
       --forest: #1f5a3e;
       --forest-dark: #15402b;
-      --pill-active: #1a2420;
+      --pill-active: #161b18;
       --pill-active-text: #ffffff;
+      --shadow: 0 8px 28px rgba(15, 23, 42, 0.06);
     }
 
     body.mode-visual {
-      --bg: #eef3f7;
+      --bg: #eef2f6;
       --surface: #ffffff;
       --card: #f8fafc;
       --border: #cbd5e1;
@@ -34,16 +37,17 @@
     }
 
     body.mode-contrast {
-      --bg: #0b0f0d;
-      --surface: #141a17;
-      --card: #19211d;
-      --border: #3b4d44;
-      --text: #ffffff;
-      --muted: #cbd5e1;
+      --bg: #090c0a;
+      --surface: #121714;
+      --card: #19201c;
+      --border: #2e3d35;
+      --text: #f8fafc;
+      --muted: #b8c4be;
       --forest: #22c55e;
       --forest-dark: #16a34a;
       --pill-active: #ffffff;
-      --pill-active-text: #0b0f0d;
+      --pill-active-text: #090c0a;
+      --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
     }
 
     * { box-sizing: border-box; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
@@ -58,12 +62,8 @@
 
     body.alert-soon { background: #fef3c7 !important; color: #1e293b !important; }
     body.alert-exit { background: #bbf7d0 !important; color: #052e16 !important; animation: flash 0.8s infinite alternate; }
-    @keyframes flash {
-      from { background: #86efac; }
-      to { background: #16a34a; }
-    }
+    @keyframes flash { from { background: #86efac; } to { background: #16a34a; } }
 
-    /* Top Bar */
     .topbar {
       background: var(--surface);
       border-bottom: 1px solid var(--border);
@@ -78,436 +78,137 @@
       z-index: 20;
     }
 
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-weight: 700;
-      font-size: 1.15rem;
-      cursor: pointer;
-    }
-
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.1rem; cursor: pointer; }
     .brand-icon {
-      width: 34px;
-      height: 34px;
-      border-radius: 10px;
-      background: #e6f0ea;
-      color: var(--forest);
-      display: grid;
-      place-items: center;
-      font-weight: 800;
+      width: 34px; height: 34px; border-radius: 10px;
+      background: rgba(34, 197, 94, 0.14); color: var(--forest);
+      display: grid; place-items: center; font-weight: 800;
     }
 
-    .mode-group {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
+    .mode-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .mode-pill {
-      border: 1px solid var(--border);
-      background: var(--card);
-      color: var(--text);
-      padding: 7px 14px;
-      border-radius: 999px;
-      font-size: 0.88rem;
-      font-weight: 600;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
+      border: 1px solid var(--border); background: var(--card); color: var(--text);
+      padding: 7px 14px; border-radius: 999px; font-size: 0.86rem; font-weight: 600; cursor: pointer;
     }
-
-    .mode-pill.active {
-      background: var(--pill-active);
-      color: var(--pill-active-text);
-      border-color: var(--pill-active);
-    }
-
+    .mode-pill.active { background: var(--pill-active); color: var(--pill-active-text); border-color: var(--pill-active); }
     .profile-btn {
-      width: 34px;
-      height: 34px;
-      border-radius: 50%;
-      border: 1px solid var(--border);
-      background: var(--card);
-      color: var(--text);
-      display: grid;
-      place-items: center;
-      cursor: pointer;
-      font-weight: 700;
+      width: 34px; height: 34px; border-radius: 50%;
+      border: 1px solid var(--border); background: var(--card); color: var(--text);
+      display: grid; place-items: center; cursor: pointer;
     }
 
-    /* Main Container */
-    .container {
-      max-width: 1080px;
-      margin: 0 auto;
-      padding: 28px 20px 48px;
-    }
-
+    .container { max-width: 1080px; margin: 0 auto; padding: 28px 20px 56px; }
     .screen { display: none; }
     .screen.active { display: block; }
 
-    /* Hub Search & Quick Connect */
-    .hub-top-grid {
-      display: grid;
-      grid-template-columns: 1.65fr 1fr;
-      gap: 18px;
-      margin-bottom: 20px;
-      align-items: stretch;
-    }
-
-    @media (max-width: 780px) {
-      .hub-top-grid { grid-template-columns: 1fr; }
-    }
+    .hub-top-grid { display: grid; grid-template-columns: 1.65fr 1fr; gap: 18px; margin-bottom: 20px; }
+    @media (max-width: 780px) { .hub-top-grid { grid-template-columns: 1fr; } }
 
     .search-box {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 22px;
-      padding: 12px 18px;
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+      background: var(--surface); border: 1px solid var(--border); border-radius: 20px;
+      padding: 12px 18px; display: flex; align-items: center; gap: 12px; box-shadow: var(--shadow);
     }
-
-    .search-box input {
-      flex: 1;
-      border: none;
-      background: transparent;
-      color: var(--text);
-      font-size: 1rem;
-      outline: none;
-    }
-
-    .mic-icon-btn {
-      border: none;
-      background: transparent;
-      color: var(--muted);
-      font-size: 1.25rem;
-      cursor: pointer;
-      padding: 6px;
-      border-radius: 10px;
-    }
-
-    .mic-icon-btn.listening {
-      color: #dc2626;
-      background: #fee2e2;
-    }
+    .search-box input { flex: 1; border: none; background: transparent; color: var(--text); font-size: 1rem; outline: none; }
+    .mic-icon-btn { border: none; background: transparent; color: var(--muted); font-size: 1.25rem; cursor: pointer; padding: 6px; border-radius: 10px; }
+    .mic-icon-btn.listening { color: #dc2626; background: #fee2e2; }
 
     .quick-connect {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 12px 14px;
-      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+      background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
+      padding: 12px 14px; box-shadow: var(--shadow);
     }
-
-    .quick-label {
-      font-size: 0.78rem;
-      font-weight: 700;
-      color: var(--muted);
-      margin-bottom: 8px;
-    }
-
-    .quick-row {
-      display: flex;
-      gap: 8px;
-    }
-
+    .quick-label { font-size: 0.78rem; font-weight: 700; color: var(--muted); margin-bottom: 8px; }
+    .quick-row { display: flex; gap: 8px; }
     .quick-row input {
-      flex: 1;
-      min-width: 0;
-      border: 1px solid var(--border);
-      background: var(--card);
-      color: var(--text);
-      border-radius: 10px;
-      padding: 8px 10px;
-      font-size: 0.9rem;
+      flex: 1; min-width: 0; border: 1px solid var(--border);
+      background: var(--card); color: var(--text); border-radius: 10px; padding: 8px 10px;
     }
+    .btn-forest { background: var(--forest); color: #ffffff; border: none; border-radius: 10px; padding: 9px 14px; font-weight: 700; cursor: pointer; }
 
-    .btn-forest {
-      background: var(--forest);
-      color: #ffffff;
-      border: none;
-      border-radius: 10px;
-      padding: 9px 14px;
-      font-weight: 700;
-      font-size: 0.9rem;
-      cursor: pointer;
-    }
-
-    .btn-forest:hover { background: var(--forest-dark); }
-
-    /* Feature Cards Grid */
-    .active-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 18px;
-      margin-bottom: 18px;
-    }
-
-    .coming-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 18px;
-    }
-
-    @media (max-width: 820px) {
-      .active-grid, .coming-grid { grid-template-columns: 1fr; }
-    }
+    .active-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 18px; }
+    .coming-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+    @media (max-width: 820px) { .active-grid, .coming-grid { grid-template-columns: 1fr; } }
 
     .module-card {
-      background: var(--surface);
-      border: 1.5px solid var(--border);
-      border-radius: 22px;
-      padding: 20px;
-      text-align: left;
-      cursor: pointer;
-      transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
-      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      min-height: 158px;
-      color: var(--text);
+      background: var(--surface); border: 1.5px solid var(--border); border-radius: 22px;
+      padding: 20px; text-align: left; cursor: pointer; box-shadow: var(--shadow);
+      display: flex; flex-direction: column; justify-content: space-between; min-height: 158px; color: var(--text);
+      transition: transform 0.15s ease, border-color 0.15s ease;
     }
+    .module-card:hover:not(.disabled) { transform: translateY(-2px); border-color: var(--forest); }
+    .module-card.disabled { cursor: default; opacity: 0.85; }
 
-    .module-card:hover:not(.disabled) {
-      transform: translateY(-2px);
-      border-color: var(--forest);
-      box-shadow: 0 8px 22px rgba(31, 90, 62, 0.1);
-    }
-
-    .module-card.disabled {
-      cursor: default;
-      opacity: 0.92;
-    }
-
-    .card-top {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 12px;
-    }
-
-    .card-title-row {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-    }
-
+    .card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .card-title-row { display: flex; align-items: center; gap: 14px; }
     .card-art {
-      width: 56px;
-      height: 56px;
-      border-radius: 14px;
-      background: var(--card);
-      border: 1px solid var(--border);
-      display: grid;
-      place-items: center;
-      font-size: 1.5rem;
-      flex-shrink: 0;
+      width: 56px; height: 56px; border-radius: 14px; background: var(--card);
+      border: 1px solid var(--border); display: grid; place-items: center; font-size: 1.45rem; flex-shrink: 0;
     }
-
     .card-title { font-size: 1.25rem; font-weight: 800; margin: 0; }
-    .card-sub { font-size: 0.95rem; color: var(--muted); margin: 3px 0 0; }
+    .card-sub { font-size: 0.94rem; color: var(--muted); margin: 3px 0 0; }
+    .badge-active { background: #e3f1e8; color: #166534; font-size: 0.8rem; font-weight: 700; padding: 4px 11px; border-radius: 999px; white-space: nowrap; }
+    .badge-soon { background: #edeae2; color: #4b5563; font-size: 0.8rem; font-weight: 700; padding: 4px 12px; border-radius: 999px; white-space: nowrap; }
+    .card-flow { margin-top: 16px; font-size: 0.94rem; color: var(--muted); font-weight: 600; }
+    .hub-status { margin-top: 14px; font-size: 0.92rem; color: var(--forest); font-weight: 600; min-height: 22px; }
 
-    .badge-active {
-      background: #e3f1e8;
-      color: #166534;
-      font-size: 0.8rem;
-      font-weight: 700;
-      padding: 4px 11px;
-      border-radius: 999px;
-      white-space: nowrap;
-    }
+    .sub-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; }
+    .back-btn { background: var(--surface); color: var(--text); border: 1px solid var(--border); padding: 10px 16px; border-radius: 12px; font-weight: 700; cursor: pointer; }
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 22px; padding: 20px; max-width: 780px; margin: 0 auto 18px; box-shadow: var(--shadow); }
 
-    .badge-soon {
-      background: #edeae2;
-      color: #4b5563;
-      font-size: 0.8rem;
-      font-weight: 700;
-      padding: 4px 12px;
-      border-radius: 999px;
-      white-space: nowrap;
-    }
-
-    .card-flow {
-      margin-top: 16px;
-      font-size: 0.95rem;
-      color: var(--muted);
-      font-weight: 600;
-    }
-
-    .hub-status {
-      margin-top: 14px;
-      font-size: 0.92rem;
-      color: var(--forest);
-      font-weight: 600;
-      min-height: 22px;
-    }
-
-    /* Inner Screens (RouteCue & Accessible Content) */
-    .sub-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      margin-bottom: 18px;
-      flex-wrap: wrap;
-    }
-
-    .back-btn {
-      background: var(--surface);
-      color: var(--text);
-      border: 1px solid var(--border);
-      padding: 10px 16px;
-      border-radius: 12px;
-      font-weight: 700;
-      cursor: pointer;
-      font-size: 0.95rem;
-    }
-
-    .panel {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 22px;
-      padding: 20px;
-      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05);
-      max-width: 720px;
-      margin: 0 auto;
-    }
+    .tab-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 16px; }
+    @media (max-width: 640px) { .tab-row { grid-template-columns: 1fr; } }
+    .tab-btn { padding: 12px; border-radius: 12px; border: 1.5px solid var(--border); background: var(--card); color: var(--text); font-weight: 700; cursor: pointer; }
+    .tab-btn.active { background: var(--forest); color: #ffffff; border-color: var(--forest); }
+    .tool-pane { display: none; }
+    .tool-pane.active { display: block; }
 
     .voice-btn {
-      width: 100%;
-      padding: 18px 16px;
-      font-size: 1.15rem;
-      font-weight: 800;
-      border: none;
-      border-radius: 16px;
-      cursor: pointer;
-      background: var(--forest);
-      color: #ffffff;
-      margin-bottom: 12px;
+      width: 100%; padding: 18px 16px; font-size: 1.12rem; font-weight: 800;
+      border: none; border-radius: 16px; cursor: pointer; background: var(--forest); color: #ffffff; margin-bottom: 10px;
     }
-
-    .voice-btn.listening {
-      background: #dc2626;
-      animation: pulse 1s infinite alternate;
-    }
-
-    @keyframes pulse {
-      from { transform: scale(1); }
-      to { transform: scale(1.02); }
-    }
+    .voice-btn.listening { background: #dc2626; animation: pulse 1s infinite alternate; }
+    @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.02); } }
 
     .heard-box {
-      background: var(--card);
-      border: 2px dashed var(--border);
-      border-radius: 12px;
-      padding: 10px 12px;
-      font-size: 0.95rem;
-      margin-bottom: 12px;
-      min-height: 44px;
+      background: var(--card); border: 2px dashed var(--border); border-radius: 12px;
+      padding: 10px 12px; font-size: 0.96rem; margin-bottom: 12px; min-height: 44px;
     }
 
     label { display: block; font-weight: 700; margin: 10px 0 4px; font-size: 0.9rem; }
-
     select, textarea, input[type="file"] {
-      width: 100%;
-      padding: 11px;
-      font-size: 0.98rem;
-      border-radius: 10px;
-      border: 1.5px solid var(--border);
-      background: var(--card);
-      color: var(--text);
+      width: 100%; padding: 11px; font-size: 0.96rem; border-radius: 10px;
+      border: 1.5px solid var(--border); background: var(--card); color: var(--text);
     }
 
-    #map {
-      width: 100%;
-      height: 240px;
-      border-radius: 14px;
-      border: 1.5px solid var(--border);
-      margin: 12px 0;
-      z-index: 1;
-    }
+    #map { width: 100%; height: 240px; border-radius: 14px; border: 1.5px solid var(--border); margin: 12px 0; z-index: 1; }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+    @media (max-width: 600px) { .row-2 { grid-template-columns: 1fr; } }
 
-    .row-2 {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      margin-top: 10px;
-    }
-
-    @media (max-width: 600px) {
-      .row-2 { grid-template-columns: 1fr; }
-    }
-
-    .big-btn {
-      width: 100%;
-      padding: 13px;
-      font-size: 0.98rem;
-      font-weight: 700;
-      border: none;
-      border-radius: 12px;
-      cursor: pointer;
-      background: var(--forest);
-      color: #ffffff;
-    }
-
+    .big-btn { width: 100%; padding: 13px; font-size: 0.96rem; font-weight: 700; border: none; border-radius: 12px; cursor: pointer; background: var(--forest); color: #ffffff; }
     .big-btn.stop { background: #dc2626; }
     .big-btn.secondary { background: var(--card); color: var(--text); border: 1.5px solid var(--border); }
 
-    .progress-wrap {
-      background: #e2e8f0;
-      border-radius: 999px;
-      height: 13px;
-      overflow: hidden;
-      margin: 12px 0;
-    }
+    .progress-wrap { background: #e2e8f0; border-radius: 999px; height: 13px; overflow: hidden; margin: 12px 0; }
+    .progress-bar { height: 100%; width: 0%; background: var(--forest); transition: width 0.4s ease; }
 
-    .progress-bar {
-      height: 100%;
-      width: 0%;
-      background: var(--forest);
-      transition: width 0.4s ease;
-    }
-
-    .status-banner {
-      padding: 15px;
-      border-radius: 16px;
-      background: var(--card);
-      border: 1.5px solid var(--border);
-      text-align: center;
-      margin-top: 8px;
-    }
-
+    .status-banner { padding: 15px; border-radius: 16px; background: var(--card); border: 1.5px solid var(--border); text-align: center; margin-top: 8px; }
     .status-banner.soon { background: #fef3c7; border-color: #f59e0b; color: #78350f; }
     .status-banner.exit { background: #16a34a; border-color: #14532d; color: #ffffff; }
     .status-title { font-size: 1.3rem; font-weight: 800; margin: 0 0 4px; }
-    .status-sub { font-size: 0.98rem; margin: 0; }
+    .status-sub { font-size: 0.96rem; margin: 0; }
     .gps-info { font-size: 0.85rem; color: var(--muted); margin-top: 8px; text-align: center; }
 
-    .preview-img {
-      max-width: 100%;
-      max-height: 220px;
-      border-radius: 12px;
-      margin-top: 10px;
-      display: none;
-      border: 1px solid var(--border);
-    }
+    .preview-img { max-width: 100%; max-height: 240px; border-radius: 12px; margin-top: 10px; display: none; border: 1px solid var(--border); }
+    .result-card { background: var(--card); border: 1.5px solid var(--border); border-radius: 14px; padding: 14px; margin-top: 12px; font-size: 1.05rem; line-height: 1.5; }
+    .color-chip { display: inline-block; width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--border); vertical-align: middle; margin-right: 6px; }
   </style>
 </head>
 <body>
 
-  <!-- Top Navigation Bar -->
   <div class="topbar">
     <div class="brand" onclick="openScreen('hub')">
       <span class="brand-icon">♿</span>
       <span>Unified Accessibility Platform</span>
     </div>
-
     <div class="mode-group" role="group" aria-label="Accessibility Modes">
       <button id="pill-audio" class="mode-pill" onclick="setMode('audio')">🔊 Audio-First</button>
       <button id="pill-visual" class="mode-pill" onclick="setMode('visual')">👁 Visual-First</button>
@@ -518,7 +219,7 @@
 
   <div class="container">
 
-    <!-- SCREEN 1: UNIFIED ACCESSIBILITY HUB -->
+    <!-- SCREEN 1: HUB -->
     <section id="screen-hub" class="screen active">
       <div class="hub-top-grid">
         <div class="search-box">
@@ -562,7 +263,7 @@
             </div>
             <span class="badge-active">✓ Active</span>
           </div>
-          <div class="card-flow">🔊 ➔ ||| &nbsp; Read images/signs &amp; text aloud</div>
+          <div class="card-flow">🔊 ➔ ||| &nbsp; Photo &amp; Color Describer + Live Captions</div>
         </button>
       </div>
 
@@ -608,7 +309,7 @@
       <div id="hubStatus" class="hub-status"></div>
     </section>
 
-    <!-- SCREEN 2: ROUTECUE (VOICE + LIVE MAP + ALERTS) -->
+    <!-- SCREEN 2: ROUTECUE -->
     <section id="screen-routecue" class="screen">
       <div class="sub-header">
         <button class="back-btn" onclick="openScreen('hub')">← Back to Hub</button>
@@ -619,6 +320,11 @@
         <button id="voiceBtn" class="voice-btn" onclick="startVoiceWizard()">
           Tap &amp; Speak Bus No. (192, 254, 405)
         </button>
+        <div class="row-2" style="margin-top:0; margin-bottom:10px;">
+          <button class="big-btn secondary" onclick="speakOnlyStart()">🎤 Re-speak Start Stop</button>
+          <button class="big-btn secondary" onclick="speakOnlyEnd()">🎤 Re-speak Ending Stop</button>
+        </div>
+
         <div id="heardBox" class="heard-box">
           Tap the big button above and speak your bus number, starting point, and ending point.
         </div>
@@ -648,9 +354,7 @@
           <button class="big-btn secondary" onclick="simulateNextStop()">Demo Next Stop</button>
         </div>
 
-        <div class="progress-wrap">
-          <div id="progressBar" class="progress-bar"></div>
-        </div>
+        <div class="progress-wrap"><div id="progressBar" class="progress-bar"></div></div>
 
         <div id="statusBanner" class="status-banner">
           <div id="statusTitle" class="status-title">Ready to Board</div>
@@ -661,30 +365,53 @@
       </div>
     </section>
 
-    <!-- SCREEN 3: ACCESSIBLE CONTENT (IMAGE OCR + TEXT READER) -->
+    <!-- SCREEN 3: ACCESSIBLE CONTENT -->
     <section id="screen-reader" class="screen">
       <div class="sub-header">
         <button class="back-btn" onclick="openScreen('hub')">← Back to Hub</button>
-        <strong>Accessible Content — Image &amp; Text Reader</strong>
+        <strong>Accessible Content — AI Converter</strong>
       </div>
 
       <div class="panel">
-        <h2 style="margin: 0 0 6px;">Read Image, Signboard, or Notice Aloud</h2>
-        <p style="margin: 0 0 12px; color: var(--muted); font-size: 0.94rem;">
-          Upload or capture an image (such as a bus board or printed sign) to extract text and read it aloud, or paste/upload text below.
-        </p>
+        <div class="tab-row">
+          <button id="tab-vision" class="tab-btn active" onclick="switchReaderTab('vision')">1. Photo &amp; Color Describer</button>
+          <button id="tab-captions" class="tab-btn" onclick="switchReaderTab('captions')">2. Live Captions (Speech → Text)</button>
+        </div>
 
-        <label for="imageInput">1. Choose or Capture an Image (OCR)</label>
-        <input id="imageInput" type="file" accept="image/*" capture="environment" onchange="handleImageUpload(event)">
-        <img id="imagePreview" class="preview-img" alt="Uploaded image preview">
-        <div id="ocrStatus" class="gps-info" style="text-align: left; margin-top: 6px;"></div>
+        <div id="pane-vision" class="tool-pane active">
+          <h2 style="margin: 0 0 6px;">Photo Describer (Object, Color &amp; Text)</h2>
+          <p style="margin: 0 0 12px; color: var(--muted); font-size: 0.94rem;">
+            Upload any photo (such as a flower, bottle, clothes, or bus signboard). The app identifies what is in the photo, detects its dominant color, reads any printed text, and speaks the description aloud.
+          </p>
+          <label for="imageInput">Choose or Capture a Photo</label>
+          <input id="imageInput" type="file" accept="image/*" capture="environment" onchange="analyzePhoto(event)">
+          <img id="imagePreview" class="preview-img" alt="Uploaded photo preview">
+          <canvas id="colorCanvas" style="display:none;"></canvas>
+          <div id="visionStatus" class="gps-info" style="text-align: left; margin-top: 8px;">Waiting for a photo...</div>
+          <div id="visionResult" class="result-card" style="display:none;"></div>
+          <div class="row-2">
+            <button class="big-btn" onclick="speakVisionResult()">🔊 Read Description Aloud</button>
+            <button class="big-btn secondary" onclick="stopSpeech()">⏹ Stop Audio</button>
+          </div>
+        </div>
 
-        <label for="readerText">2. Extracted or Pasted Text</label>
-        <textarea id="readerText" rows="6" placeholder="Extracted image text will appear here, or paste/type any notice or text to read aloud..."></textarea>
-
-        <div class="row-2">
-          <button class="big-btn" onclick="readTextAloud()">🔊 Read Aloud</button>
-          <button class="big-btn secondary" onclick="stopSpeech()">⏹ Stop Audio</button>
+        <div id="pane-captions" class="tool-pane">
+          <h2 style="margin: 0 0 6px;">Live Captions (Speech to Big Text)</h2>
+          <p style="margin: 0 0 12px; color: var(--muted); font-size: 0.94rem;">
+            Tap Start Captions to turn live speech around you into large, easy-to-read text in real time.
+          </p>
+          <div id="captionStatus" class="gps-info" style="text-align: left; margin-bottom: 8px;">Status: Ready</div>
+          <div id="captionBox" class="result-card" style="min-height: 140px; font-size: 1.35rem; font-weight: 600;">
+            Spoken words will appear here live...
+          </div>
+          <div class="row-2">
+            <button id="captionBtn" class="big-btn" onclick="toggleLiveCaptions()">🎤 Start Live Captions</button>
+            <button class="big-btn secondary" onclick="clearCaptions()">🗑 Clear Text</button>
+          </div>
+          <div class="row-2">
+            <button class="big-btn secondary" onclick="copyCaptions()">📋 Copy Transcript</button>
+            <button class="big-btn secondary" onclick="speakCaptions()">🔊 Read Back Aloud</button>
+          </div>
         </div>
       </div>
     </section>
@@ -693,38 +420,29 @@
 
   <script>
     let currentMode = 'contrast';
+    let lastVisionSpeech = '';
+    let mobilenetModel = null;
 
-    function speak(text, onDone) {
-      if (!('speechSynthesis' in window)) {
-        if (onDone) onDone();
-        return;
-      }
+    function speak(text, onDone, customRate) {
+      if (!('speechSynthesis' in window)) { if (onDone) onDone(); return; }
       window.speechSynthesis.cancel();
       const msg = new SpeechSynthesisUtterance(text);
-      msg.rate = currentMode === 'audio' ? 0.88 : 0.95;
+      msg.rate = customRate || (currentMode === 'audio' ? 0.88 : 0.95);
       if (onDone) msg.onend = onDone;
       window.speechSynthesis.speak(msg);
     }
 
-    function stopSpeech() {
-      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-    }
+    function stopSpeech() { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); }
 
     function setMode(mode) {
       currentMode = mode;
       document.body.classList.remove('mode-audio', 'mode-visual', 'mode-contrast');
       if (mode === 'visual') document.body.classList.add('mode-visual');
       else if (mode === 'contrast') document.body.classList.add('mode-contrast');
-
       document.querySelectorAll('.mode-pill').forEach(p => p.classList.remove('active'));
-      const activePill = document.getElementById('pill-' + mode);
-      if (activePill) activePill.classList.add('active');
-
-      const labels = {
-        audio: 'Audio-First mode enabled',
-        visual: 'Visual-First mode enabled',
-        contrast: 'Combined High-Contrast mode enabled'
-      };
+      const pill = document.getElementById('pill-' + mode);
+      if (pill) pill.classList.add('active');
+      const labels = { audio: 'Audio-First mode enabled', visual: 'Visual-First mode enabled', contrast: 'Combined High-Contrast mode enabled' };
       document.getElementById('hubStatus').innerText = labels[mode];
       if (mode === 'audio') speak(labels[mode]);
     }
@@ -732,19 +450,25 @@
     function openScreen(name) {
       stopSpeech();
       document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
-      const target = document.getElementById('screen-' + name);
-      if (target) target.classList.add('active');
-
+      document.getElementById('screen-' + name).classList.add('active');
       if (name === 'routecue') {
         setTimeout(() => map.invalidateSize(), 120);
         speak('RouteCue opened. Tap the button to speak your bus number, starting point, and ending point.');
       } else if (name === 'reader') {
-        speak('Accessible Content opened. Upload an image or enter text to read aloud.');
+        speak('Accessible Content opened. Choose Photo Describer or Live Captions.');
       }
     }
 
-    function announceSoon(featureName) {
-      const msg = featureName + ' is coming soon in a later release.';
+    function switchReaderTab(tab) {
+      stopSpeech();
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tool-pane').forEach(p => p.classList.remove('active'));
+      document.getElementById('tab-' + tab).classList.add('active');
+      document.getElementById('pane-' + tab).classList.add('active');
+    }
+
+    function announceSoon(f) {
+      const msg = f + ' is coming soon in a later release.';
       document.getElementById('hubStatus').innerText = msg;
       speak(msg);
     }
@@ -758,59 +482,40 @@
     function runQuickConnect() {
       const raw = document.getElementById('quickCode').value.trim().toUpperCase();
       if (!raw) return;
-
       if (raw.includes('192') || raw.includes('254') || raw.includes('405')) {
         const bus = raw.includes('254') ? '254' : raw.includes('405') ? '405' : '192';
         openScreen('routecue');
         document.getElementById('busRoute').value = bus;
         loadRouteStops();
-        speak('Connected to Bus ' + bus + '.');
         return;
       }
-
-      if (raw.includes('READ') || raw.includes('OCR') || raw.includes('DOC')) {
-        openScreen('reader');
-        return;
-      }
-
-      const msg = 'Connected to code ' + raw + '. Opening RouteCue.';
-      document.getElementById('hubStatus').innerText = msg;
+      if (raw.includes('READ') || raw.includes('OCR') || raw.includes('DOC')) { openScreen('reader'); return; }
       openScreen('routecue');
-      speak(msg);
     }
 
     function runHubSearch() {
       const q = document.getElementById('hubSearch').value.trim().toLowerCase();
       if (!q) return;
-
       if (q.includes('192') || q.includes('254') || q.includes('405') || q.includes('bus') || q.includes('route')) {
         openScreen('routecue');
         if (q.includes('254')) { document.getElementById('busRoute').value = '254'; loadRouteStops(); }
         else if (q.includes('405')) { document.getElementById('busRoute').value = '405'; loadRouteStops(); }
         else if (q.includes('192')) { document.getElementById('busRoute').value = '192'; loadRouteStops(); }
-      } else if (q.includes('image') || q.includes('read') || q.includes('text') || q.includes('document') || q.includes('sign')) {
+      } else if (q.includes('image') || q.includes('photo') || q.includes('flower') || q.includes('read') || q.includes('text') || q.includes('caption')) {
         openScreen('reader');
-      } else {
-        const msg = 'No direct match for "' + q + '". Opening RouteCue.';
-        document.getElementById('hubStatus').innerText = msg;
-        openScreen('routecue');
-      }
+      } else { openScreen('routecue'); }
     }
 
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 
     function voiceHubSearch() {
-      if (!SpeechRec) {
-        document.getElementById('hubStatus').innerText = 'Voice search is not supported in this browser.';
-        return;
-      }
+      if (!SpeechRec) return;
       const btn = document.getElementById('hubMicBtn');
       const rec = new SpeechRec();
       rec.lang = 'en-IN';
       btn.classList.add('listening');
       rec.onresult = (e) => {
-        const text = e.results[0][0].transcript.trim();
-        document.getElementById('hubSearch').value = text;
+        document.getElementById('hubSearch').value = e.results[0][0].transcript.trim();
         btn.classList.remove('listening');
         runHubSearch();
       };
@@ -818,46 +523,119 @@
       rec.start();
     }
 
-    /* --- ACCESSIBLE CONTENT: IMAGE OCR + TEXT TO SPEECH --- */
-    async function handleImageUpload(event) {
-      const file = event.target.files && event.target.files[0];
-      if (!file) return;
-
-      const preview = document.getElementById('imagePreview');
-      const status = document.getElementById('ocrStatus');
-      const textarea = document.getElementById('readerText');
-
-      preview.src = URL.createObjectURL(file);
-      preview.style.display = 'block';
-      status.innerText = 'Reading text from image... please wait.';
-      speak('Reading text from image.');
-
-      try {
-        const result = await Tesseract.recognize(file, 'eng');
-        const extracted = (result.data && result.data.text ? result.data.text : '').trim();
-        if (extracted) {
-          textarea.value = extracted;
-          status.innerText = 'Text extracted. Reading aloud...';
-          speak(extracted);
-        } else {
-          status.innerText = 'No clear text detected in image. You can paste or type text manually.';
-          speak('No clear text was detected in the image.');
-        }
-      } catch (err) {
-        status.innerText = 'Could not read image (' + err.message + '). You can paste text below.';
+    /* --- TOOL 1: PHOTO OBJECT + COLOR + OCR --- */
+    function rgbToColorName(r, g, b) {
+      const colors = [
+        { name: 'red', rgb: [220, 38, 38] }, { name: 'pink', rgb: [236, 72, 153] },
+        { name: 'orange', rgb: [249, 115, 22] }, { name: 'yellow', rgb: [234, 179, 8] },
+        { name: 'green', rgb: [22, 163, 74] }, { name: 'blue', rgb: [37, 99, 235] },
+        { name: 'purple', rgb: [147, 51, 234] }, { name: 'brown', rgb: [120, 53, 15] },
+        { name: 'white', rgb: [245, 245, 245] }, { name: 'gray', rgb: [128, 128, 128] },
+        { name: 'black', rgb: [20, 20, 20] }
+      ];
+      let best = colors[0], minDist = Infinity;
+      for (const c of colors) {
+        const d = (r - c.rgb[0]) ** 2 + (g - c.rgb[1]) ** 2 + (b - c.rgb[2]) ** 2;
+        if (d < minDist) { minDist = d; best = c; }
       }
+      return { name: best.name, hex: `rgb(${r}, ${g}, ${b})` };
     }
 
-    function readTextAloud() {
-      const text = document.getElementById('readerText').value.trim();
-      if (!text) {
-        speak('Please enter or extract some text first.');
+    function getDominantColor(imgEl) {
+      const canvas = document.getElementById('colorCanvas'), ctx = canvas.getContext('2d');
+      canvas.width = 40; canvas.height = 40;
+      ctx.drawImage(imgEl, 0, 0, 40, 40);
+      const data = ctx.getImageData(10, 10, 20, 20).data;
+      let r = 0, g = 0, b = 0, count = 0;
+      for (let i = 0; i < data.length; i += 4) { r += data[i]; g += data[i + 1]; b += data[i + 2]; count++; }
+      return rgbToColorName(Math.round(r / count), Math.round(g / count), Math.round(b / count));
+    }
+
+    async function analyzePhoto(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const preview = document.getElementById('imagePreview');
+      const status = document.getElementById('visionStatus');
+      const resultBox = document.getElementById('visionResult');
+      preview.src = URL.createObjectURL(file);
+      preview.style.display = 'block';
+      resultBox.style.display = 'none';
+      status.innerText = 'Analyzing object, color, and any text...';
+      speak('Analyzing photo. Please wait.');
+
+      preview.onload = async () => {
+        const colorInfo = getDominantColor(preview);
+        let objectLabel = 'an object';
+        try {
+          if (!mobilenetModel) mobilenetModel = await mobilenet.load();
+          const preds = await mobilenetModel.classify(preview);
+          if (preds && preds.length > 0) objectLabel = preds[0].className.split(',')[0].trim();
+        } catch (err) { console.warn('MobileNet error:', err); }
+
+        let detectedText = '';
+        try {
+          const ocr = await Tesseract.recognize(file, 'eng');
+          const txt = (ocr.data && ocr.data.text ? ocr.data.text : '').replace(/\s+/g, ' ').trim();
+          if (txt.length >= 4) detectedText = txt;
+        } catch (err) { console.warn('OCR error:', err); }
+
+        let spoken = `This looks like a ${colorInfo.name} ${objectLabel}.`;
+        let html = `<div><strong>Detected Object:</strong> ${objectLabel}</div><div><strong>Main Color:</strong> <span class="color-chip" style="background:${colorInfo.hex};"></span>${colorInfo.name}</div>`;
+        if (detectedText) {
+          spoken += ` Text found says: ${detectedText}`;
+          html += `<div style="margin-top:8px;"><strong>Text Found (OCR):</strong> ${detectedText}</div>`;
+        }
+        lastVisionSpeech = spoken;
+        resultBox.innerHTML = html;
+        resultBox.style.display = 'block';
+        status.innerText = 'Done! Description read aloud.';
+        speak(spoken);
+      };
+    }
+
+    function speakVisionResult() { if (lastVisionSpeech) speak(lastVisionSpeech); else speak('Please upload a photo first.'); }
+
+    /* --- TOOL 2: LIVE CAPTIONS --- */
+    let captionRec = null, captionsRunning = false, finalTranscript = '';
+
+    function toggleLiveCaptions() {
+      const btn = document.getElementById('captionBtn'), status = document.getElementById('captionStatus'), box = document.getElementById('captionBox');
+      if (!SpeechRec) { status.innerText = 'Live captions not supported in this browser. Use Chrome.'; return; }
+      if (captionsRunning) {
+        captionsRunning = false;
+        if (captionRec) captionRec.stop();
+        btn.innerText = '🎤 Start Live Captions'; btn.classList.remove('stop'); status.innerText = 'Status: Stopped';
         return;
       }
+      captionRec = new SpeechRec();
+      captionRec.lang = 'en-IN'; captionRec.continuous = true; captionRec.interimResults = true;
+      captionRec.onresult = (event) => {
+        let interim = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const text = event.results[i][0].transcript;
+          if (event.results[i].isFinal) finalTranscript += text + ' '; else interim += text;
+        }
+        box.innerText = (finalTranscript + interim).trim() || 'Listening...';
+      };
+      captionRec.onerror = (err) => { status.innerText = 'Caption error: ' + err.error; };
+      captionRec.onend = () => { if (captionsRunning) captionRec.start(); };
+      captionsRunning = true; captionRec.start();
+      btn.innerText = '⏹ Stop Live Captions'; btn.classList.add('stop'); status.innerText = 'Status: Listening live...';
+    }
+
+    function clearCaptions() { finalTranscript = ''; document.getElementById('captionBox').innerText = 'Spoken words will appear here live...'; }
+    function copyCaptions() {
+      const text = document.getElementById('captionBox').innerText.trim();
+      if (!text || text === 'Spoken words will appear here live...') return;
+      navigator.clipboard.writeText(text).then(() => { document.getElementById('captionStatus').innerText = 'Status: Transcript copied!'; });
+    }
+    function speakCaptions() {
+      const text = document.getElementById('captionBox').innerText.trim();
+      if (!text || text === 'Spoken words will appear here live...') { speak('No captions yet.'); return; }
       speak(text);
     }
 
-    /* --- ROUTECUE LOGIC --- */
+    /* --- ROUTECUE LOGIC (FIXED DESTINATION MATCHING) --- */
     function buildStopsFromAnchors(names, anchors) {
       const n = names.length;
       return names.map((name, idx) => {
@@ -865,9 +643,11 @@
         const t = (idx / (n - 1)) * (anchors.length - 1);
         const seg = Math.min(Math.floor(t), anchors.length - 2);
         const frac = t - seg;
-        const lat = anchors[seg][0] + (anchors[seg + 1][0] - anchors[seg][0]) * frac;
-        const lng = anchors[seg][1] + (anchors[seg + 1][1] - anchors[seg][1]) * frac;
-        return { name, lat: Number(lat.toFixed(5)), lng: Number(lng.toFixed(5)) };
+        return {
+          name,
+          lat: Number((anchors[seg][0] + (anchors[seg + 1][0] - anchors[seg][0]) * frac).toFixed(5)),
+          lng: Number((anchors[seg][1] + (anchors[seg + 1][1] - anchors[seg][1]) * frac).toFixed(5))
+        };
       });
     }
 
@@ -898,189 +678,189 @@
       'Qamruddin Nagar Terminal'
     ];
 
-    const stops405Names = [
-      'ISBT Kashmere Gate', 'Red Fort', 'ITO', 'Pragati Maidan', 'Ashram Chowk', 'Badarpur Border'
-    ];
+    const stops405Names = ['ISBT Kashmere Gate', 'Red Fort', 'ITO', 'Pragati Maidan', 'Ashram Chowk', 'Badarpur Border'];
 
     const routes = {
-      '192': {
-        label: 'Bus 192', color: '#0f766e',
-        stops: buildStopsFromAnchors(stops192Names, [[28.6675, 77.2282], [28.6815, 77.2130], [28.7250, 77.2040], [28.7592, 77.1938], [28.7720, 77.1750]])
-      },
-      '254': {
-        label: 'Bus 254', color: '#2563eb',
-        stops: buildStopsFromAnchors(stops254Names, [[28.6918, 77.2785], [28.7200, 77.2450], [28.7450, 77.1750], [28.7030, 77.1310], [28.6770, 77.0640]])
-      },
-      '405': {
-        label: 'Bus 405', color: '#7c3aed',
-        stops: buildStopsFromAnchors(stops405Names, [[28.6675, 77.2282], [28.6562, 77.2410], [28.6289, 77.2412], [28.5716, 77.2588], [28.5030, 77.3026]])
-      }
+      '192': { label: 'Bus 192', color: '#0f766e', stops: buildStopsFromAnchors(stops192Names, [[28.6675, 77.2282], [28.6815, 77.2130], [28.7250, 77.2040], [28.7592, 77.1938], [28.7720, 77.1750]]) },
+      '254': { label: 'Bus 254', color: '#2563eb', stops: buildStopsFromAnchors(stops254Names, [[28.6918, 77.2785], [28.7200, 77.2450], [28.7450, 77.1750], [28.7030, 77.1310], [28.6770, 77.0640]]) },
+      '405': { label: 'Bus 405', color: '#7c3aed', stops: buildStopsFromAnchors(stops405Names, [[28.6675, 77.2282], [28.6562, 77.2410], [28.6289, 77.2412], [28.5716, 77.2588], [28.5030, 77.3026]]) }
     };
 
     let stops = routes['192'].stops;
     let routeColor = routes['192'].color;
-
     const map = L.map('map').setView([28.695, 77.215], 11);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap contributors'
-    }).addTo(map);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+    let routeLine = null, stopMarkers = [], userMarker = null, watchId = null, demoStep = 0;
 
-    let routeLine = null;
-    let stopMarkers = [];
-    let userMarker = null;
-    let watchId = null;
-    let demoStep = 0;
-
-    function vibrateAlert(pattern) {
-      if (navigator.vibrate) navigator.vibrate(pattern);
-    }
+    function vibrateAlert(pattern) { if (navigator.vibrate) navigator.vibrate(pattern); }
 
     function listenOnce(promptText, onResult) {
       const voiceBtn = document.getElementById('voiceBtn');
       const heardBox = document.getElementById('heardBox');
       heardBox.innerText = promptText;
-
-      if (!SpeechRec) {
-        heardBox.innerText = 'Voice input not supported in this browser. Use Chrome on Android or desktop.';
-        speak('Voice input is not supported in this browser.');
-        return;
-      }
+      if (!SpeechRec) { speak('Voice input is not supported in this browser.'); return; }
 
       let started = false;
       const beginListening = () => {
         if (started) return;
         started = true;
-
         setTimeout(() => {
           const rec = new SpeechRec();
           rec.lang = 'en-IN';
           rec.interimResults = false;
-          rec.maxAlternatives = 3;
-
+          rec.maxAlternatives = 5;
           voiceBtn.classList.add('listening');
           voiceBtn.innerText = 'Listening... Speak now';
-
           rec.onresult = (event) => {
-            const alternatives = [];
+            const alts = [];
             for (let i = 0; i < event.results[0].length; i++) {
-              alternatives.push(event.results[0][i].transcript.trim());
+              alts.push(event.results[0][i].transcript.trim());
             }
-            const primary = alternatives[0];
-            heardBox.innerText = 'Heard: "' + primary + '"';
+            heardBox.innerText = 'Heard: "' + alts[0] + '"';
             voiceBtn.classList.remove('listening');
             voiceBtn.innerText = 'Tap & Speak Bus No. (192, 254, 405)';
-            onResult(alternatives.join(' ').toLowerCase(), primary);
+            onResult(alts, alts[0]);
           };
-
           rec.onerror = (err) => {
             voiceBtn.classList.remove('listening');
             voiceBtn.innerText = 'Tap & Speak Bus No. (192, 254, 405)';
-            heardBox.innerText = 'Could not hear clearly (' + err.error + '). Tap the button to try again.';
-            speak('Sorry, I did not catch that. Tap the button to try again.');
+            heardBox.innerText = 'Could not hear clearly (' + err.error + '). Tap a button to try again.';
           };
-
           rec.start();
         }, 350);
       };
-
       speak(promptText, beginListening);
       setTimeout(beginListening, 2200);
     }
 
     function normalizeText(str) {
-      return str
-        .toLowerCase()
+      return str.toLowerCase()
         .replace(/kashmiri/g, 'kashmere')
         .replace(/baadli/g, 'badli')
         .replace(/piragarhi|pira garhi|peeragarhi/g, 'peeragarhi')
         .replace(/bhalswa/g, 'bhalaswa')
         .replace(/gokulpuri/g, 'gokul puri')
-        .replace(/keshavpuram/g, 'keshav puram')
+        .replace(/gtb nagar|g t b nagar/g, 'gtb nagar')
+        .replace(/cv raman|c v raman/g, 'cv raman')
         .replace(/[()\/\-.,]/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
     }
 
-    function matchStopIndex(spokenText, minIndex = 0) {
-      const cleanSpoken = normalizeText(spokenText);
+    function scoreSingleTranscript(spokenRaw, minIndex = 0) {
+      const cleanSpoken = normalizeText(spokenRaw);
       const ignoreWords = new Set([
         'station', 'metro', 'crossing', 'chowk', 'block', 'marg', 'road',
         'outer', 'ring', 'terminal', 'ext', 'school', 'authority', 'hospital',
         'colony', 'village', 'depot', 'flyover', 'mandir', 'garden', 'hostel',
-        'office', 'more', 'vihar', 'nagar', 'enclave', 'pur', 'puri', 'gate',
-        'the', 'to', 'from', 'stop'
+        'office', 'more', 'vihar', 'nagar', 'enclave', 'gate', 'the', 'to', 'from', 'stop', 'go', 'want'
       ]);
 
-      let bestIdx = -1;
-      let bestScore = 0;
+      const spokenWords = cleanSpoken.split(' ').filter(w => w.length > 1 && !ignoreWords.has(w));
+      if (spokenWords.length === 0) return { idx: -1, score: 0 };
+
+      let bestIdx = -1, bestScore = 0;
 
       for (let i = minIndex; i < stops.length; i++) {
         const cleanName = normalizeText(stops[i].name);
-        if (cleanSpoken.includes(cleanName)) return i;
 
-        const tokens = cleanName.split(' ').filter(w => w.length > 2 && !ignoreWords.has(w));
-        const spokenWords = cleanSpoken.split(' ').filter(w => w.length > 2 && !ignoreWords.has(w));
-
-        let score = 0;
-        let matchedTokens = 0;
-
-        for (const tok of tokens) {
-          let tokenHit = false;
-          for (const sw of spokenWords) {
-            if (sw === tok) { score += tok.length * 3; tokenHit = true; }
-            else if (sw.includes(tok) || tok.includes(sw)) { score += Math.min(tok.length, sw.length) * 2; tokenHit = true; }
-            else if (tok.length >= 4 && sw.length >= 4 && tok.slice(0, 4) === sw.slice(0, 4)) { score += 5; tokenHit = true; }
+        // Exact full phrase or alias segment match
+        const segments = stops[i].name.split('/').map(s => normalizeText(s));
+        for (const seg of segments) {
+          if (seg.length >= 3 && (cleanSpoken === seg || cleanSpoken.includes(seg) || seg.includes(cleanSpoken))) {
+            return { idx: i, score: 100 + seg.length };
           }
-          if (tokenHit) matchedTokens++;
         }
 
-        if (matchedTokens >= 2) score += 8;
+        const tokens = cleanName.split(' ').filter(w => w.length > 1 && !ignoreWords.has(w));
+        let score = 0, matched = 0;
+        for (const sw of spokenWords) {
+          for (const tok of tokens) {
+            if (sw === tok) { score += 10 + tok.length; matched++; break; }
+            else if (sw.length >= 4 && tok.length >= 4 && (tok.includes(sw) || sw.includes(tok))) { score += 6; matched++; break; }
+          }
+        }
+        if (matched >= 2) score += 12;
         if (score > bestScore) { bestScore = score; bestIdx = i; }
       }
 
-      return bestScore >= 4 ? bestIdx : -1;
+      return { idx: bestScore >= 10 ? bestIdx : -1, score: bestScore };
+    }
+
+    function matchStopFromAlternatives(alts, minIndex = 0) {
+      let best = { idx: -1, score: 0 };
+      for (const alt of alts) {
+        const res = scoreSingleTranscript(alt, minIndex);
+        if (res.score > best.score) best = res;
+      }
+      return best.idx;
+    }
+
+    function speakOnlyStart() {
+      listenOnce('Tell your starting stop.', (alts, raw) => {
+        const sIdx = matchStopFromAlternatives(alts, 0);
+        if (sIdx === -1) {
+          document.getElementById('heardBox').innerText = `No clear start match for "${raw}". Try saying the stop name again.`;
+          speak('Could not match that starting stop.');
+          return;
+        }
+        document.getElementById('startStop').value = String(sIdx);
+        demoStep = 0;
+        drawSelectedRoute();
+        speak(`Starting stop set to ${stops[sIdx].name}.`);
+      });
+    }
+
+    function speakOnlyEnd() {
+      const sIdx = parseInt(document.getElementById('startStop').value, 10) || 0;
+      listenOnce('Tell your ending stop.', (alts, raw) => {
+        let eIdx = matchStopFromAlternatives(alts, sIdx + 1);
+        if (eIdx === -1) eIdx = matchStopFromAlternatives(alts, 0);
+        if (eIdx === -1 || eIdx <= sIdx) {
+          document.getElementById('heardBox').innerText = `No clear destination match for "${raw}". Say a stop after ${stops[sIdx].name}.`;
+          speak('Could not match that destination stop. Please try again.');
+          return;
+        }
+        document.getElementById('endStop').value = String(eIdx);
+        demoStep = 0;
+        drawSelectedRoute();
+        const msg = `Destination set to ${stops[eIdx].name}.`;
+        document.getElementById('heardBox').innerText = msg;
+        speak(msg);
+      });
     }
 
     function startVoiceWizard() {
-      listenOnce('Which bus number? Say 192, 254, or 405.', (busSpeech) => {
+      listenOnce('Which bus number? Say 192, 254, or 405.', (busAlts) => {
+        const busSpeech = busAlts.join(' ').toLowerCase();
         let chosen = null;
         if (busSpeech.includes('192') || busSpeech.includes('one nine two') || busSpeech.includes('one ninety two')) chosen = '192';
         else if (busSpeech.includes('254') || busSpeech.includes('two five four') || busSpeech.includes('two fifty four')) chosen = '254';
         else if (busSpeech.includes('405') || busSpeech.includes('four zero five') || busSpeech.includes('four oh five')) chosen = '405';
-
-        if (!chosen) {
-          speak('Bus not found. Please say 192, 254, or 405.');
-          return;
-        }
-
+        if (!chosen) { speak('Bus not found. Please say 192, 254, or 405.'); return; }
         document.getElementById('busRoute').value = chosen;
         loadRouteStops();
 
-        listenOnce(`Bus ${chosen}. Tell your starting point.`, (startSpeech, rawStart) => {
-          let sIdx = matchStopIndex(startSpeech, 0);
-          if (sIdx === -1) {
-            sIdx = 0;
-            document.getElementById('heardBox').innerText = `Heard "${rawStart}". Defaulting start to ${stops[0].name}.`;
-          }
+        listenOnce(`Bus ${chosen}. Tell your starting point.`, (startAlts) => {
+          let sIdx = matchStopFromAlternatives(startAlts, 0);
+          if (sIdx === -1) sIdx = 0;
           document.getElementById('startStop').value = String(sIdx);
 
-          listenOnce('Tell your ending point.', (endSpeech, rawEnd) => {
-            let eIdx = matchStopIndex(endSpeech, sIdx + 1);
+          listenOnce('Tell your ending point.', (endAlts, rawEnd) => {
+            let eIdx = matchStopFromAlternatives(endAlts, sIdx + 1);
             if (eIdx === -1) {
-              const anyIdx = matchStopIndex(endSpeech, 0);
+              const anyIdx = matchStopFromAlternatives(endAlts, 0);
               if (anyIdx > sIdx) eIdx = anyIdx;
             }
             if (eIdx === -1) {
               document.getElementById('heardBox').innerText =
-                `Could not match ending stop "${rawEnd}" after ${stops[sIdx].name}. Try saying the ending point again.`;
-              speak('I did not catch that ending point. Tap the button to try again.');
+                `Could not match ending stop "${rawEnd}". Tap "Re-speak Ending Stop" to try again.`;
+              speak('I did not catch that ending point. Tap Re-speak Ending Stop.');
               return;
             }
-
             document.getElementById('endStop').value = String(eIdx);
             demoStep = 0;
             drawSelectedRoute();
-
             const msg = `Bus ${chosen} from ${stops[sIdx].name} to ${stops[eIdx].name}. Starting live alerts.`;
             document.getElementById('heardBox').innerText = msg;
             speak(msg, () => toggleTracking());
@@ -1090,62 +870,40 @@
     }
 
     function loadRouteStops() {
-      const selectedKey = document.getElementById('busRoute').value;
-      const route = routes[selectedKey];
+      const route = routes[document.getElementById('busRoute').value];
       stops = route.stops;
       routeColor = route.color;
       demoStep = 0;
-
-      const startSel = document.getElementById('startStop');
-      const endSel = document.getElementById('endStop');
-      startSel.innerHTML = '';
-      endSel.innerHTML = '';
-
+      const startSel = document.getElementById('startStop'), endSel = document.getElementById('endStop');
+      startSel.innerHTML = ''; endSel.innerHTML = '';
       stops.forEach((s, i) => {
         if (i < stops.length - 1) startSel.innerHTML += `<option value="${i}">${i + 1}. ${s.name}</option>`;
         if (i > 0) endSel.innerHTML += `<option value="${i}">${i + 1}. ${s.name}</option>`;
       });
-
       startSel.value = '0';
-      endSel.value = String(stops.length - 1);
+      endSel.value = String(Math.min(stops.length - 1, 5));
       drawSelectedRoute();
     }
 
     async function drawSelectedRoute() {
       const startIdx = parseInt(document.getElementById('startStop').value, 10);
       const endIdx = parseInt(document.getElementById('endStop').value, 10);
-
       if (routeLine) map.removeLayer(routeLine);
       stopMarkers.forEach(m => map.removeLayer(m));
       stopMarkers = [];
       if (endIdx <= startIdx) return;
-
       const slice = stops.slice(startIdx, endIdx + 1);
       slice.forEach((s, i) => {
-        const label = i === 0 ? 'Start: ' + s.name : (i === slice.length - 1 ? 'Exit: ' + s.name : s.name);
-        const marker = L.circleMarker([s.lat, s.lng], {
+        stopMarkers.push(L.circleMarker([s.lat, s.lng], {
           radius: (i === 0 || i === slice.length - 1) ? 8 : 5,
-          fillColor: i === slice.length - 1 ? '#16a34a' : routeColor,
-          color: '#ffffff', weight: 2, fillOpacity: 1
-        }).bindPopup(label).addTo(map);
-        stopMarkers.push(marker);
+          fillColor: i === slice.length - 1 ? '#16a34a' : routeColor, color: '#ffffff', weight: 2, fillOpacity: 1
+        }).bindPopup(s.name).addTo(map));
       });
-
-      const maxWaypoints = 24;
-      let sampled = slice;
-      if (slice.length > maxWaypoints) {
-        sampled = [];
-        for (let i = 0; i < maxWaypoints; i++) {
-          sampled.push(slice[Math.round((i / (maxWaypoints - 1)) * (slice.length - 1))]);
-        }
-      }
-
-      const coords = sampled.map(s => `${s.lng},${s.lat}`).join(';');
+      const sampled = slice.length > 24 ? Array.from({ length: 24 }, (_, i) => slice[Math.round((i / 23) * (slice.length - 1))]) : slice;
       try {
-        const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson`);
+        const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${sampled.map(s => `${s.lng},${s.lat}`).join(';')}?overview=full&geometries=geojson`);
         const data = await res.json();
-        const roadPoints = data.routes[0].geometry.coordinates.map(p => [p[1], p[0]]);
-        routeLine = L.polyline(roadPoints, { color: routeColor, weight: 6, opacity: 0.85 }).addTo(map);
+        routeLine = L.polyline(data.routes[0].geometry.coordinates.map(p => [p[1], p[0]]), { color: routeColor, weight: 6, opacity: 0.85 }).addTo(map);
       } catch {
         routeLine = L.polyline(slice.map(s => [s.lat, s.lng]), { color: routeColor, weight: 6, opacity: 0.85 }).addTo(map);
       }
@@ -1154,121 +912,72 @@
 
     function updateUserPin(lat, lng) {
       if (userMarker) userMarker.setLatLng([lat, lng]);
-      else {
-        userMarker = L.circleMarker([lat, lng], {
-          radius: 9, fillColor: '#2563eb', color: '#ffffff', weight: 3, fillOpacity: 1
-        }).bindPopup('You are here').addTo(map);
-      }
+      else userMarker = L.circleMarker([lat, lng], { radius: 9, fillColor: '#2563eb', color: '#ffffff', weight: 3, fillOpacity: 1 }).bindPopup('You are here').addTo(map);
       map.panTo([lat, lng]);
     }
 
     function haversineMeters(lat1, lon1, lat2, lon2) {
-      const R = 6371000;
-      const dLat = (lat2 - lat1) * Math.PI / 180;
-      const dLon = (lon2 - lon1) * Math.PI / 180;
-      const a = Math.sin(dLat / 2) ** 2 +
-        Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-        Math.sin(dLon / 2) ** 2;
+      const R = 6371000, dLat = (lat2 - lat1) * Math.PI / 180, dLon = (lon2 - lon1) * Math.PI / 180;
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
       return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
     }
 
     function updateUI(stopsLeft, destName, meters) {
-      const banner = document.getElementById('statusBanner');
-      const title = document.getElementById('statusTitle');
-      const sub = document.getElementById('statusSub');
-      const bar = document.getElementById('progressBar');
-
-      document.body.classList.remove('alert-soon', 'alert-exit');
-      banner.classList.remove('soon', 'exit');
-
-      const distText = meters < 1000
-        ? meters + ' meters away'
-        : (meters / 1000).toFixed(2) + ' km (' + meters + ' m) away';
-
+      const banner = document.getElementById('statusBanner'), title = document.getElementById('statusTitle'), sub = document.getElementById('statusSub'), bar = document.getElementById('progressBar');
+      document.body.classList.remove('alert-soon', 'alert-exit'); banner.classList.remove('soon', 'exit');
+      const distText = meters < 1000 ? meters + ' meters away' : (meters / 1000).toFixed(2) + ' km (' + meters + ' m) away';
       if (stopsLeft <= 0 || meters <= 200) {
-        bar.style.width = '100%';
-        document.body.classList.add('alert-exit');
-        banner.classList.add('exit');
-        title.innerText = 'GET OFF NOW!';
-        sub.innerText = 'You have reached ' + destName + ' (' + meters + ' m).';
-        speak('Time to get off the bus. You are at ' + destName + ', ' + meters + ' meters away.');
+        bar.style.width = '100%'; document.body.classList.add('alert-exit'); banner.classList.add('exit');
+        title.innerText = 'GET OFF NOW!'; sub.innerText = 'Reached ' + destName + ' (' + meters + ' m).';
+        speak('Time to get off. You are at ' + destName + ', ' + meters + ' meters away.');
         vibrateAlert([500, 200, 500, 200, 800]);
       } else if (stopsLeft === 1 || meters <= 900) {
-        bar.style.width = '80%';
-        document.body.classList.add('alert-soon');
-        banner.classList.add('soon');
-        title.innerText = 'PREPARE TO EXIT (1 Stop Left)';
-        sub.innerText = 'Next stop: ' + destName + ' - ' + distText;
-        speak('One stop left. ' + destName + ' is ' + meters + ' meters away. Prepare to get off.');
+        bar.style.width = '80%'; document.body.classList.add('alert-soon'); banner.classList.add('soon');
+        title.innerText = 'PREPARE TO EXIT (1 Stop Left)'; sub.innerText = 'Next stop: ' + destName + ' - ' + distText;
+        speak('One stop left. ' + destName + ' is ' + meters + ' meters away.');
         vibrateAlert([300, 150, 300]);
       } else {
-        const startIdx = parseInt(document.getElementById('startStop').value, 10);
-        const endIdx = parseInt(document.getElementById('endStop').value, 10);
-        const total = Math.max(1, endIdx - startIdx);
-        const done = Math.max(0, total - stopsLeft);
-        bar.style.width = Math.round((done / total) * 100) + '%';
-        title.innerText = stopsLeft + ' Stops Remaining';
-        sub.innerText = destName + ' - ' + distText;
+        const startIdx = parseInt(document.getElementById('startStop').value, 10), endIdx = parseInt(document.getElementById('endStop').value, 10);
+        bar.style.width = Math.round((Math.max(0, Math.max(1, endIdx - startIdx) - stopsLeft) / Math.max(1, endIdx - startIdx)) * 100) + '%';
+        title.innerText = stopsLeft + ' Stops Remaining'; sub.innerText = destName + ' - ' + distText;
         speak(stopsLeft + ' stops left. ' + destName + ' is ' + distText + '.');
       }
     }
 
     function toggleTracking() {
-      const btn = document.getElementById('trackBtn');
-      const gpsInfo = document.getElementById('gpsInfo');
-
+      const btn = document.getElementById('trackBtn'), gpsInfo = document.getElementById('gpsInfo');
       if (watchId !== null) {
-        navigator.geolocation.clearWatch(watchId);
-        watchId = null;
-        btn.innerText = 'Start Live GPS';
-        btn.classList.remove('stop');
+        navigator.geolocation.clearWatch(watchId); watchId = null;
+        btn.innerText = 'Start Live GPS'; btn.classList.remove('stop');
         document.body.classList.remove('alert-soon', 'alert-exit');
-        gpsInfo.innerText = 'GPS tracking stopped.';
-        return;
+        gpsInfo.innerText = 'GPS tracking stopped.'; return;
       }
-
-      if (!navigator.geolocation) {
-        gpsInfo.innerText = 'Geolocation is not supported by this browser.';
-        return;
-      }
-
-      const endIdx = parseInt(document.getElementById('endStop').value, 10);
-      const dest = stops[endIdx];
-      btn.innerText = 'Stop Live GPS';
-      btn.classList.add('stop');
-      gpsInfo.innerText = 'Requesting location permission...';
-
+      if (!navigator.geolocation) { gpsInfo.innerText = 'Geolocation not supported.'; return; }
+      const dest = stops[parseInt(document.getElementById('endStop').value, 10)];
+      btn.innerText = 'Stop Live GPS'; btn.classList.add('stop');
       watchId = navigator.geolocation.watchPosition(
         (pos) => {
           const { latitude, longitude } = pos.coords;
           updateUserPin(latitude, longitude);
           const meters = haversineMeters(latitude, longitude, dest.lat, dest.lng);
           gpsInfo.innerText = `Live GPS (${latitude.toFixed(4)}, ${longitude.toFixed(4)}) - ${meters} m to ${dest.name}`;
-
           if (meters <= 200) updateUI(0, dest.name, meters);
           else if (meters <= 900) updateUI(1, dest.name, meters);
           else updateUI(Math.max(2, Math.round(meters / 1500)), dest.name, meters);
         },
-        (err) => {
-          gpsInfo.innerText = 'Location denied/unavailable (' + err.message + '). Use Demo Next Stop.';
-        },
+        (err) => { gpsInfo.innerText = 'Location denied/unavailable (' + err.message + '). Use Demo Next Stop.'; },
         { enableHighAccuracy: true, maximumAge: 5000 }
       );
     }
 
     function simulateNextStop() {
-      const startIdx = parseInt(document.getElementById('startStop').value, 10);
-      const endIdx = parseInt(document.getElementById('endStop').value, 10);
+      const startIdx = parseInt(document.getElementById('startStop').value, 10), endIdx = parseInt(document.getElementById('endStop').value, 10);
       if (endIdx <= startIdx) return;
-
       const currentIdx = Math.min(endIdx, startIdx + demoStep);
-      const currentStop = stops[currentIdx];
-      const destStop = stops[endIdx];
       const stopsLeft = endIdx - currentIdx;
-      const meters = haversineMeters(currentStop.lat, currentStop.lng, destStop.lat, destStop.lng);
-
-      updateUserPin(currentStop.lat, currentStop.lng);
-      updateUI(stopsLeft, destStop.name, meters);
+      const meters = haversineMeters(stops[currentIdx].lat, stops[currentIdx].lng, stops[endIdx].lat, stops[endIdx].lng);
+      updateUserPin(stops[currentIdx].lat, stops[currentIdx].lng);
+      updateUI(stopsLeft, stops[endIdx].name, meters);
       demoStep = (stopsLeft === 0) ? 0 : demoStep + 1;
     }
 
