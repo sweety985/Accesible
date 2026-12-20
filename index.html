@@ -369,36 +369,45 @@
         return;
       }
 
-      speak(promptText, () => {
-        const rec = new SpeechRec();
-        rec.lang = 'en-IN';
-        rec.interimResults = false;
-        rec.maxAlternatives = 3;
+      let started = false;
+      const beginListening = () => {
+        if (started) return;
+        started = true;
 
-        voiceBtn.classList.add('listening');
-        voiceBtn.innerText = 'Listening... Speak now';
+        setTimeout(() => {
+          const rec = new SpeechRec();
+          rec.lang = 'en-IN';
+          rec.interimResults = false;
+          rec.maxAlternatives = 3;
 
-        rec.onresult = (event) => {
-          const alternatives = [];
-          for (let i = 0; i < event.results[0].length; i++) {
-            alternatives.push(event.results[0][i].transcript.trim());
-          }
-          const primary = alternatives[0];
-          heardBox.innerText = 'Heard: "' + primary + '"';
-          voiceBtn.classList.remove('listening');
-          voiceBtn.innerText = 'Tap & Speak Bus No. (192, 254, 405)';
-          onResult(alternatives.join(' ').toLowerCase(), primary);
-        };
+          voiceBtn.classList.add('listening');
+          voiceBtn.innerText = 'Listening... Speak now';
 
-        rec.onerror = (err) => {
-          voiceBtn.classList.remove('listening');
-          voiceBtn.innerText = 'Tap & Speak Bus No. (192, 254, 405)';
-          heardBox.innerText = 'Could not hear clearly (' + err.error + '). Tap the button to try again.';
-          speak('Sorry, I did not catch that. Tap the button to try again.');
-        };
+          rec.onresult = (event) => {
+            const alternatives = [];
+            for (let i = 0; i < event.results[0].length; i++) {
+              alternatives.push(event.results[0][i].transcript.trim());
+            }
+            const primary = alternatives[0];
+            heardBox.innerText = 'Heard: "' + primary + '"';
+            voiceBtn.classList.remove('listening');
+            voiceBtn.innerText = 'Tap & Speak Bus No. (192, 254, 405)';
+            onResult(alternatives.join(' ').toLowerCase(), primary);
+          };
 
-        rec.start();
-      });
+          rec.onerror = (err) => {
+            voiceBtn.classList.remove('listening');
+            voiceBtn.innerText = 'Tap & Speak Bus No. (192, 254, 405)';
+            heardBox.innerText = 'Could not hear clearly (' + err.error + '). Tap the button to try again.';
+            speak('Sorry, I did not catch that. Tap the button to try again.');
+          };
+
+          rec.start();
+        }, 350);
+      };
+
+      speak(promptText, beginListening);
+      setTimeout(beginListening, 2200);
     }
 
     function normalizeText(str) {
@@ -410,7 +419,6 @@
         .replace(/bhalswa/g, 'bhalaswa')
         .replace(/gokulpuri/g, 'gokul puri')
         .replace(/keshavpuram/g, 'keshav puram')
-        .replace(/shastri/g, 'shastri')
         .replace(/[()\/\-.,]/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
@@ -459,7 +467,6 @@
           if (tokenHit) matchedTokens++;
         }
 
-        // Bonus when multiple distinctive words of the same stop match
         if (matchedTokens >= 2) score += 8;
 
         if (score > bestScore) {
@@ -497,7 +504,6 @@
           listenOnce('Tell your ending point.', (endSpeech, rawEnd) => {
             let eIdx = matchStopIndex(endSpeech, sIdx + 1);
 
-            // If not found strictly after sIdx, check full list in case user spoke a stop near the end
             if (eIdx === -1) {
               const anyIdx = matchStopIndex(endSpeech, 0);
               if (anyIdx > sIdx) eIdx = anyIdx;
