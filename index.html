@@ -3,188 +3,861 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>RouteCue - Voice Bus Guide</title>
-  <meta name="theme-color" content="#0f766e">
+  <title>Unified Accessibility Platform — RouteCue</title>
+  <meta name="theme-color" content="#1f5a3e">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    :root {
+      --bg: #f3efe6;
+      --surface: #fbf9f5;
+      --card: #f7f4ec;
+      --border: #e2ddd2;
+      --text: #18221d;
+      --muted: #55615b;
+      --forest: #1f5a3e;
+      --forest-dark: #15402b;
+      --pill-active: #1a2420;
+      --pill-active-text: #ffffff;
+    }
+
+    body.mode-visual {
+      --bg: #eef3f7;
+      --surface: #ffffff;
+      --card: #f8fafc;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #334155;
+      --forest: #1d4ed8;
+      --forest-dark: #1e3a8a;
+    }
+
+    body.mode-contrast {
+      --bg: #0b0f0d;
+      --surface: #141a17;
+      --card: #19211d;
+      --border: #3b4d44;
+      --text: #ffffff;
+      --muted: #cbd5e1;
+      --forest: #22c55e;
+      --forest-dark: #16a34a;
+      --pill-active: #ffffff;
+      --pill-active-text: #0b0f0d;
+    }
+
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+
     body {
       margin: 0;
-      padding: 16px;
-      background: #f4f7f6;
-      color: #0f172a;
-      max-width: 640px;
-      margin-inline: auto;
-      transition: background 0.25s ease;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      transition: background 0.25s ease, color 0.25s ease;
     }
-    body.alert-soon { background: #fef3c7; }
-    body.alert-exit { background: #bbf7d0; animation: flash 0.8s infinite alternate; }
+
+    body.alert-soon { background: #fef3c7 !important; color: #1e293b !important; }
+    body.alert-exit { background: #bbf7d0 !important; color: #052e16 !important; animation: flash 0.8s infinite alternate; }
     @keyframes flash {
       from { background: #86efac; }
       to { background: #16a34a; }
     }
-    header { margin-bottom: 12px; }
-    h1 { font-size: 1.8rem; margin: 0; color: #0f766e; letter-spacing: -0.02em; }
-    .tagline { font-size: 0.92rem; color: #475569; margin: 2px 0 0; }
-    .card {
-      background: #ffffff;
-      padding: 18px;
-      border-radius: 20px;
-      border: 1px solid #e2e8f0;
-      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
-      margin-bottom: 14px;
+
+    /* Top Bar */
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      position: sticky;
+      top: 0;
+      z-index: 20;
     }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1.15rem;
+      cursor: pointer;
+    }
+
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: #e6f0ea;
+      color: var(--forest);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+    }
+
+    .mode-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .mode-pill {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .mode-pill.active {
+      background: var(--pill-active);
+      color: var(--pill-active-text);
+      border-color: var(--pill-active);
+    }
+
+    .profile-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      font-weight: 700;
+    }
+
+    /* Main Container */
+    .container {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 28px 20px 48px;
+    }
+
+    .screen { display: none; }
+    .screen.active { display: block; }
+
+    /* Hub Search & Quick Connect */
+    .hub-top-grid {
+      display: grid;
+      grid-template-columns: 1.65fr 1fr;
+      gap: 18px;
+      margin-bottom: 20px;
+      align-items: stretch;
+    }
+
+    @media (max-width: 780px) {
+      .hub-top-grid { grid-template-columns: 1fr; }
+    }
+
+    .search-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 12px 18px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+    }
+
+    .search-box input {
+      flex: 1;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      font-size: 1rem;
+      outline: none;
+    }
+
+    .mic-icon-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 1.25rem;
+      cursor: pointer;
+      padding: 6px;
+      border-radius: 10px;
+    }
+
+    .mic-icon-btn.listening {
+      color: #dc2626;
+      background: #fee2e2;
+    }
+
+    .quick-connect {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 12px 14px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+    }
+
+    .quick-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .quick-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .quick-row input {
+      flex: 1;
+      min-width: 0;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 0.9rem;
+    }
+
+    .btn-forest {
+      background: var(--forest);
+      color: #ffffff;
+      border: none;
+      border-radius: 10px;
+      padding: 9px 14px;
+      font-weight: 700;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+
+    .btn-forest:hover { background: var(--forest-dark); }
+
+    /* Feature Cards Grid */
+    .active-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      margin-bottom: 18px;
+    }
+
+    .coming-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+
+    @media (max-width: 820px) {
+      .active-grid, .coming-grid { grid-template-columns: 1fr; }
+    }
+
+    .module-card {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 22px;
+      padding: 20px;
+      text-align: left;
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 158px;
+      color: var(--text);
+    }
+
+    .module-card:hover:not(.disabled) {
+      transform: translateY(-2px);
+      border-color: var(--forest);
+      box-shadow: 0 8px 22px rgba(31, 90, 62, 0.1);
+    }
+
+    .module-card.disabled {
+      cursor: default;
+      opacity: 0.92;
+    }
+
+    .card-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .card-title-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .card-art {
+      width: 56px;
+      height: 56px;
+      border-radius: 14px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      display: grid;
+      place-items: center;
+      font-size: 1.5rem;
+      flex-shrink: 0;
+    }
+
+    .card-title { font-size: 1.25rem; font-weight: 800; margin: 0; }
+    .card-sub { font-size: 0.95rem; color: var(--muted); margin: 3px 0 0; }
+
+    .badge-active {
+      background: #e3f1e8;
+      color: #166534;
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 4px 11px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .badge-soon {
+      background: #edeae2;
+      color: #4b5563;
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .card-flow {
+      margin-top: 16px;
+      font-size: 0.95rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .hub-status {
+      margin-top: 14px;
+      font-size: 0.92rem;
+      color: var(--forest);
+      font-weight: 600;
+      min-height: 22px;
+    }
+
+    /* Inner Screens (RouteCue & Accessible Content) */
+    .sub-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+
+    .back-btn {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 10px 16px;
+      border-radius: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      font-size: 0.95rem;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 20px;
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05);
+      max-width: 720px;
+      margin: 0 auto;
+    }
+
     .voice-btn {
       width: 100%;
-      padding: 20px 16px;
-      font-size: 1.2rem;
+      padding: 18px 16px;
+      font-size: 1.15rem;
       font-weight: 800;
       border: none;
       border-radius: 16px;
       cursor: pointer;
-      background: #0f766e;
+      background: var(--forest);
       color: #ffffff;
       margin-bottom: 12px;
-      box-shadow: 0 4px 12px rgba(15, 118, 110, 0.25);
     }
+
     .voice-btn.listening {
       background: #dc2626;
       animation: pulse 1s infinite alternate;
     }
+
     @keyframes pulse {
       from { transform: scale(1); }
       to { transform: scale(1.02); }
     }
+
     .heard-box {
-      background: #f0fdfa;
-      border: 2px dashed #5eead4;
+      background: var(--card);
+      border: 2px dashed var(--border);
       border-radius: 12px;
       padding: 10px 12px;
-      font-size: 0.96rem;
-      color: #134e4a;
+      font-size: 0.95rem;
       margin-bottom: 12px;
       min-height: 44px;
     }
-    label { display: block; font-weight: 700; color: #334155; margin-bottom: 4px; font-size: 0.9rem; }
-    select {
+
+    label { display: block; font-weight: 700; margin: 10px 0 4px; font-size: 0.9rem; }
+
+    select, textarea, input[type="file"] {
       width: 100%;
       padding: 11px;
       font-size: 0.98rem;
       border-radius: 10px;
-      border: 2px solid #cbd5e1;
-      background: #f8fafc;
-      margin-bottom: 10px;
-      color: #0f172a;
+      border: 1.5px solid var(--border);
+      background: var(--card);
+      color: var(--text);
     }
+
     #map {
       width: 100%;
       height: 240px;
       border-radius: 14px;
-      border: 2px solid #cbd5e1;
-      margin: 10px 0;
+      border: 1.5px solid var(--border);
+      margin: 12px 0;
       z-index: 1;
     }
-    .row {
+
+    .row-2 {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 10px;
-      margin-bottom: 8px;
+      margin-top: 10px;
     }
+
+    @media (max-width: 600px) {
+      .row-2 { grid-template-columns: 1fr; }
+    }
+
     .big-btn {
       width: 100%;
-      padding: 14px;
-      font-size: 1rem;
+      padding: 13px;
+      font-size: 0.98rem;
       font-weight: 700;
       border: none;
       border-radius: 12px;
       cursor: pointer;
-      background: #0f766e;
+      background: var(--forest);
       color: #ffffff;
     }
+
     .big-btn.stop { background: #dc2626; }
-    .big-btn.demo { background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe; }
+    .big-btn.secondary { background: var(--card); color: var(--text); border: 1.5px solid var(--border); }
+
     .progress-wrap {
       background: #e2e8f0;
       border-radius: 999px;
-      height: 14px;
+      height: 13px;
       overflow: hidden;
-      margin: 10px 0;
+      margin: 12px 0;
     }
+
     .progress-bar {
       height: 100%;
       width: 0%;
-      background: #0f766e;
+      background: var(--forest);
       transition: width 0.4s ease;
     }
+
     .status-banner {
-      padding: 16px;
+      padding: 15px;
       border-radius: 16px;
-      background: #f1f5f9;
-      border: 2px solid #cbd5e1;
+      background: var(--card);
+      border: 1.5px solid var(--border);
       text-align: center;
       margin-top: 8px;
     }
+
     .status-banner.soon { background: #fef3c7; border-color: #f59e0b; color: #78350f; }
     .status-banner.exit { background: #16a34a; border-color: #14532d; color: #ffffff; }
-    .status-title { font-size: 1.35rem; font-weight: 800; margin: 0 0 4px; }
-    .status-sub { font-size: 1rem; margin: 0; font-weight: 500; }
-    .gps-info { font-size: 0.85rem; color: #475569; margin-top: 8px; text-align: center; }
+    .status-title { font-size: 1.3rem; font-weight: 800; margin: 0 0 4px; }
+    .status-sub { font-size: 0.98rem; margin: 0; }
+    .gps-info { font-size: 0.85rem; color: var(--muted); margin-top: 8px; text-align: center; }
+
+    .preview-img {
+      max-width: 100%;
+      max-height: 220px;
+      border-radius: 12px;
+      margin-top: 10px;
+      display: none;
+      border: 1px solid var(--border);
+    }
   </style>
 </head>
 <body>
 
-  <header>
-    <h1>RouteCue</h1>
-    <p class="tagline">Voice bus setup, live route path, meters &amp; visual/audio alerts</p>
-  </header>
-
-  <div class="card">
-    <button id="voiceBtn" class="voice-btn" onclick="startVoiceWizard()">
-      Tap &amp; Speak Bus No. (192, 254, 405)
-    </button>
-    <div id="heardBox" class="heard-box">
-      Tap the big button above and speak your bus number, starting point, and ending point.
+  <!-- Top Navigation Bar -->
+  <div class="topbar">
+    <div class="brand" onclick="openScreen('hub')">
+      <span class="brand-icon">♿</span>
+      <span>Unified Accessibility Platform</span>
     </div>
 
-    <label for="busRoute">Bus Route (Auto-filled by voice or manual)</label>
-    <select id="busRoute" onchange="loadRouteStops()">
-      <option value="192">Bus 192 - ISBT Kashmere Gate to Keshav Nagar Mukti Ashram (34 stops)</option>
-      <option value="254">Bus 254 - Babarpur Ext Terminal to Qamruddin Nagar Terminal (47 stops)</option>
-      <option value="405">Bus 405 - ISBT Kashmere Gate to Badarpur Border</option>
-    </select>
+    <div class="mode-group" role="group" aria-label="Accessibility Modes">
+      <button id="pill-audio" class="mode-pill" onclick="setMode('audio')">🔊 Audio-First</button>
+      <button id="pill-visual" class="mode-pill" onclick="setMode('visual')">👁 Visual-First</button>
+      <button id="pill-contrast" class="mode-pill active" onclick="setMode('contrast')">◑ Combined High-Contrast</button>
+      <button class="profile-btn" title="Accessibility Profile" onclick="announceProfile()">👤</button>
+    </div>
+  </div>
 
-    <div class="row">
-      <div>
-        <label for="startStop">Starting Stop</label>
-        <select id="startStop" onchange="drawSelectedRoute()"></select>
+  <div class="container">
+
+    <!-- SCREEN 1: UNIFIED ACCESSIBILITY HUB -->
+    <section id="screen-hub" class="screen active">
+      <div class="hub-top-grid">
+        <div class="search-box">
+          <span style="color: var(--muted); font-size: 1.1rem;">🔍</span>
+          <input id="hubSearch" type="text" placeholder="Search a place, bus route, or upload a document..." onkeydown="if(event.key==='Enter') runHubSearch()">
+          <button id="hubMicBtn" class="mic-icon-btn" title="Voice Search" onclick="voiceHubSearch()">🎤</button>
+        </div>
+
+        <div class="quick-connect">
+          <div class="quick-label">Quick Connect</div>
+          <div class="quick-row">
+            <input id="quickCode" type="text" placeholder="Enter code e.g. AIIMS-DELHI or 192" onkeydown="if(event.key==='Enter') runQuickConnect()">
+            <button class="btn-forest" onclick="runQuickConnect()">Connect</button>
+          </div>
+        </div>
       </div>
-      <div>
-        <label for="endStop">Ending Stop</label>
-        <select id="endStop" onchange="drawSelectedRoute()"></select>
+
+      <div class="active-grid">
+        <button class="module-card" onclick="openScreen('routecue')">
+          <div class="card-top">
+            <div class="card-title-row">
+              <div class="card-art">🚌📍</div>
+              <div>
+                <h2 class="card-title">RouteCue</h2>
+                <p class="card-sub">Mobility &amp; Transit</p>
+              </div>
+            </div>
+            <span class="badge-active">✓ Active</span>
+          </div>
+          <div class="card-flow">◉ ➔ ⚲ &nbsp; Voice bus setup, live path &amp; stop alerts</div>
+        </button>
+
+        <button class="module-card" onclick="openScreen('reader')">
+          <div class="card-top">
+            <div class="card-title-row">
+              <div class="card-art">📄|||</div>
+              <div>
+                <h2 class="card-title">Accessible Content</h2>
+                <p class="card-sub">AI Converter</p>
+              </div>
+            </div>
+            <span class="badge-active">✓ Active</span>
+          </div>
+          <div class="card-flow">🔊 ➔ ||| &nbsp; Read images/signs &amp; text aloud</div>
+        </button>
       </div>
-    </div>
 
-    <div id="map"></div>
+      <div class="coming-grid">
+        <div class="module-card disabled" onclick="announceSoon('Communication (STT / TTS / ISL)')">
+          <div class="card-top">
+            <div class="card-title-row">
+              <div class="card-art">💬🤟</div>
+              <div>
+                <h2 class="card-title">Communication</h2>
+                <p class="card-sub">STT / TTS / ISL</p>
+              </div>
+            </div>
+            <span class="badge-soon">Coming Soon</span>
+          </div>
+        </div>
 
-    <div class="row">
-      <button id="trackBtn" class="big-btn" onclick="toggleTracking()">Start Live GPS</button>
-      <button class="big-btn demo" onclick="simulateNextStop()">Demo Next Stop</button>
-    </div>
+        <div class="module-card disabled" onclick="announceSoon('Education & Learning')">
+          <div class="card-top">
+            <div class="card-title-row">
+              <div class="card-art">🎓📖</div>
+              <div>
+                <h2 class="card-title">Education &amp; Learning</h2>
+              </div>
+            </div>
+            <span class="badge-soon">Coming Soon</span>
+          </div>
+        </div>
 
-    <div class="progress-wrap">
-      <div id="progressBar" class="progress-bar"></div>
-    </div>
+        <div class="module-card disabled" onclick="announceSoon('Everyday Services')">
+          <div class="card-top">
+            <div class="card-title-row">
+              <div class="card-art">🏛🚨</div>
+              <div>
+                <h2 class="card-title">Everyday Services</h2>
+              </div>
+            </div>
+            <span class="badge-soon">Coming Soon</span>
+          </div>
+        </div>
+      </div>
 
-    <div id="statusBanner" class="status-banner">
-      <div id="statusTitle" class="status-title">Ready to Board</div>
-      <div id="statusSub" class="status-sub">Speak your route or tap Demo Next Stop.</div>
-    </div>
+      <div id="hubStatus" class="hub-status"></div>
+    </section>
 
-    <div id="gpsInfo" class="gps-info">GPS status: waiting for permission</div>
+    <!-- SCREEN 2: ROUTECUE (VOICE + LIVE MAP + ALERTS) -->
+    <section id="screen-routecue" class="screen">
+      <div class="sub-header">
+        <button class="back-btn" onclick="openScreen('hub')">← Back to Hub</button>
+        <strong>RouteCue — Mobility &amp; Transit</strong>
+      </div>
+
+      <div class="panel">
+        <button id="voiceBtn" class="voice-btn" onclick="startVoiceWizard()">
+          Tap &amp; Speak Bus No. (192, 254, 405)
+        </button>
+        <div id="heardBox" class="heard-box">
+          Tap the big button above and speak your bus number, starting point, and ending point.
+        </div>
+
+        <label for="busRoute">Bus Route</label>
+        <select id="busRoute" onchange="loadRouteStops()">
+          <option value="192">Bus 192 - ISBT Kashmere Gate to Keshav Nagar Mukti Ashram (34 stops)</option>
+          <option value="254">Bus 254 - Babarpur Ext Terminal to Qamruddin Nagar Terminal (47 stops)</option>
+          <option value="405">Bus 405 - ISBT Kashmere Gate to Badarpur Border</option>
+        </select>
+
+        <div class="row-2">
+          <div>
+            <label for="startStop">Starting Stop</label>
+            <select id="startStop" onchange="drawSelectedRoute()"></select>
+          </div>
+          <div>
+            <label for="endStop">Ending Stop</label>
+            <select id="endStop" onchange="drawSelectedRoute()"></select>
+          </div>
+        </div>
+
+        <div id="map"></div>
+
+        <div class="row-2">
+          <button id="trackBtn" class="big-btn" onclick="toggleTracking()">Start Live GPS</button>
+          <button class="big-btn secondary" onclick="simulateNextStop()">Demo Next Stop</button>
+        </div>
+
+        <div class="progress-wrap">
+          <div id="progressBar" class="progress-bar"></div>
+        </div>
+
+        <div id="statusBanner" class="status-banner">
+          <div id="statusTitle" class="status-title">Ready to Board</div>
+          <div id="statusSub" class="status-sub">Speak your route or tap Demo Next Stop.</div>
+        </div>
+
+        <div id="gpsInfo" class="gps-info">GPS status: waiting for permission</div>
+      </div>
+    </section>
+
+    <!-- SCREEN 3: ACCESSIBLE CONTENT (IMAGE OCR + TEXT READER) -->
+    <section id="screen-reader" class="screen">
+      <div class="sub-header">
+        <button class="back-btn" onclick="openScreen('hub')">← Back to Hub</button>
+        <strong>Accessible Content — Image &amp; Text Reader</strong>
+      </div>
+
+      <div class="panel">
+        <h2 style="margin: 0 0 6px;">Read Image, Signboard, or Notice Aloud</h2>
+        <p style="margin: 0 0 12px; color: var(--muted); font-size: 0.94rem;">
+          Upload or capture an image (such as a bus board or printed sign) to extract text and read it aloud, or paste/upload text below.
+        </p>
+
+        <label for="imageInput">1. Choose or Capture an Image (OCR)</label>
+        <input id="imageInput" type="file" accept="image/*" capture="environment" onchange="handleImageUpload(event)">
+        <img id="imagePreview" class="preview-img" alt="Uploaded image preview">
+        <div id="ocrStatus" class="gps-info" style="text-align: left; margin-top: 6px;"></div>
+
+        <label for="readerText">2. Extracted or Pasted Text</label>
+        <textarea id="readerText" rows="6" placeholder="Extracted image text will appear here, or paste/type any notice or text to read aloud..."></textarea>
+
+        <div class="row-2">
+          <button class="big-btn" onclick="readTextAloud()">🔊 Read Aloud</button>
+          <button class="big-btn secondary" onclick="stopSpeech()">⏹ Stop Audio</button>
+        </div>
+      </div>
+    </section>
+
   </div>
 
   <script>
+    let currentMode = 'contrast';
+
+    function speak(text, onDone) {
+      if (!('speechSynthesis' in window)) {
+        if (onDone) onDone();
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const msg = new SpeechSynthesisUtterance(text);
+      msg.rate = currentMode === 'audio' ? 0.88 : 0.95;
+      if (onDone) msg.onend = onDone;
+      window.speechSynthesis.speak(msg);
+    }
+
+    function stopSpeech() {
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    }
+
+    function setMode(mode) {
+      currentMode = mode;
+      document.body.classList.remove('mode-audio', 'mode-visual', 'mode-contrast');
+      if (mode === 'visual') document.body.classList.add('mode-visual');
+      else if (mode === 'contrast') document.body.classList.add('mode-contrast');
+
+      document.querySelectorAll('.mode-pill').forEach(p => p.classList.remove('active'));
+      const activePill = document.getElementById('pill-' + mode);
+      if (activePill) activePill.classList.add('active');
+
+      const labels = {
+        audio: 'Audio-First mode enabled',
+        visual: 'Visual-First mode enabled',
+        contrast: 'Combined High-Contrast mode enabled'
+      };
+      document.getElementById('hubStatus').innerText = labels[mode];
+      if (mode === 'audio') speak(labels[mode]);
+    }
+
+    function openScreen(name) {
+      stopSpeech();
+      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+      const target = document.getElementById('screen-' + name);
+      if (target) target.classList.add('active');
+
+      if (name === 'routecue') {
+        setTimeout(() => map.invalidateSize(), 120);
+        speak('RouteCue opened. Tap the button to speak your bus number, starting point, and ending point.');
+      } else if (name === 'reader') {
+        speak('Accessible Content opened. Upload an image or enter text to read aloud.');
+      }
+    }
+
+    function announceSoon(featureName) {
+      const msg = featureName + ' is coming soon in a later release.';
+      document.getElementById('hubStatus').innerText = msg;
+      speak(msg);
+    }
+
+    function announceProfile() {
+      const msg = 'Active mode: ' + currentMode + '. Tap RouteCue or Accessible Content to begin.';
+      document.getElementById('hubStatus').innerText = msg;
+      speak(msg);
+    }
+
+    function runQuickConnect() {
+      const raw = document.getElementById('quickCode').value.trim().toUpperCase();
+      if (!raw) return;
+
+      if (raw.includes('192') || raw.includes('254') || raw.includes('405')) {
+        const bus = raw.includes('254') ? '254' : raw.includes('405') ? '405' : '192';
+        openScreen('routecue');
+        document.getElementById('busRoute').value = bus;
+        loadRouteStops();
+        speak('Connected to Bus ' + bus + '.');
+        return;
+      }
+
+      if (raw.includes('READ') || raw.includes('OCR') || raw.includes('DOC')) {
+        openScreen('reader');
+        return;
+      }
+
+      const msg = 'Connected to code ' + raw + '. Opening RouteCue.';
+      document.getElementById('hubStatus').innerText = msg;
+      openScreen('routecue');
+      speak(msg);
+    }
+
+    function runHubSearch() {
+      const q = document.getElementById('hubSearch').value.trim().toLowerCase();
+      if (!q) return;
+
+      if (q.includes('192') || q.includes('254') || q.includes('405') || q.includes('bus') || q.includes('route')) {
+        openScreen('routecue');
+        if (q.includes('254')) { document.getElementById('busRoute').value = '254'; loadRouteStops(); }
+        else if (q.includes('405')) { document.getElementById('busRoute').value = '405'; loadRouteStops(); }
+        else if (q.includes('192')) { document.getElementById('busRoute').value = '192'; loadRouteStops(); }
+      } else if (q.includes('image') || q.includes('read') || q.includes('text') || q.includes('document') || q.includes('sign')) {
+        openScreen('reader');
+      } else {
+        const msg = 'No direct match for "' + q + '". Opening RouteCue.';
+        document.getElementById('hubStatus').innerText = msg;
+        openScreen('routecue');
+      }
+    }
+
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    function voiceHubSearch() {
+      if (!SpeechRec) {
+        document.getElementById('hubStatus').innerText = 'Voice search is not supported in this browser.';
+        return;
+      }
+      const btn = document.getElementById('hubMicBtn');
+      const rec = new SpeechRec();
+      rec.lang = 'en-IN';
+      btn.classList.add('listening');
+      rec.onresult = (e) => {
+        const text = e.results[0][0].transcript.trim();
+        document.getElementById('hubSearch').value = text;
+        btn.classList.remove('listening');
+        runHubSearch();
+      };
+      rec.onerror = () => btn.classList.remove('listening');
+      rec.start();
+    }
+
+    /* --- ACCESSIBLE CONTENT: IMAGE OCR + TEXT TO SPEECH --- */
+    async function handleImageUpload(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+
+      const preview = document.getElementById('imagePreview');
+      const status = document.getElementById('ocrStatus');
+      const textarea = document.getElementById('readerText');
+
+      preview.src = URL.createObjectURL(file);
+      preview.style.display = 'block';
+      status.innerText = 'Reading text from image... please wait.';
+      speak('Reading text from image.');
+
+      try {
+        const result = await Tesseract.recognize(file, 'eng');
+        const extracted = (result.data && result.data.text ? result.data.text : '').trim();
+        if (extracted) {
+          textarea.value = extracted;
+          status.innerText = 'Text extracted. Reading aloud...';
+          speak(extracted);
+        } else {
+          status.innerText = 'No clear text detected in image. You can paste or type text manually.';
+          speak('No clear text was detected in the image.');
+        }
+      } catch (err) {
+        status.innerText = 'Could not read image (' + err.message + '). You can paste text below.';
+      }
+    }
+
+    function readTextAloud() {
+      const text = document.getElementById('readerText').value.trim();
+      if (!text) {
+        speak('Please enter or extract some text first.');
+        return;
+      }
+      speak(text);
+    }
+
+    /* --- ROUTECUE LOGIC --- */
     function buildStopsFromAnchors(names, anchors) {
       const n = names.length;
       return names.map((name, idx) => {
@@ -199,134 +872,48 @@
     }
 
     const stops192Names = [
-      'ISBT Kashmere Gate / ISBT Nityanand Marg',
-      'Ludlow Castle',
-      'Exchange Store / Civil Lines Metro Station',
-      'IP College',
-      'Old Secretariat (Postal Account Office)',
-      'Vidhan Sabha Metro Station',
-      'Khyber Pass',
-      'Mall Road Ring Road',
-      'Vishwa Vidyalaya Metro Station',
-      'INS Hostel',
-      'GTB Nagar / GTB Nagar Metro Station',
-      'TB Hospital',
-      'Balmiki Gandhi Ashram',
-      'Dhaka Village',
-      'Radio Colony',
-      'Nirankari Colony',
-      'CV Raman ITI',
-      'Nirankari Sarovar / Burari Crossing',
-      'Hardev Nagar / Jharoda Crossing (Burari)',
-      'Burari Authority',
-      'Jharoda Dairy Crossing',
-      'Sant Nagar A1',
-      'Balti Factory / Kamal Vihar',
-      'Sarvodhya Vidyalaya Burari',
-      'Burari School',
-      'Burari Village',
-      'Ekta Garden Harijan Basti',
-      'Burari Garhi',
-      'Laxmi Vihar',
-      'Kaushik Enclave',
-      'Amrit Vihar',
-      'Nathupura Terminal',
-      'Ibrahim Pur More',
-      'Keshav Nagar Mukti Ashram'
+      'ISBT Kashmere Gate / ISBT Nityanand Marg', 'Ludlow Castle', 'Exchange Store / Civil Lines Metro Station',
+      'IP College', 'Old Secretariat (Postal Account Office)', 'Vidhan Sabha Metro Station', 'Khyber Pass',
+      'Mall Road Ring Road', 'Vishwa Vidyalaya Metro Station', 'INS Hostel', 'GTB Nagar / GTB Nagar Metro Station',
+      'TB Hospital', 'Balmiki Gandhi Ashram', 'Dhaka Village', 'Radio Colony', 'Nirankari Colony', 'CV Raman ITI',
+      'Nirankari Sarovar / Burari Crossing', 'Hardev Nagar / Jharoda Crossing (Burari)', 'Burari Authority',
+      'Jharoda Dairy Crossing', 'Sant Nagar A1', 'Balti Factory / Kamal Vihar', 'Sarvodhya Vidyalaya Burari',
+      'Burari School', 'Burari Village', 'Ekta Garden Harijan Basti', 'Burari Garhi', 'Laxmi Vihar',
+      'Kaushik Enclave', 'Amrit Vihar', 'Nathupura Terminal', 'Ibrahim Pur More', 'Keshav Nagar Mukti Ashram'
     ];
 
     const stops254Names = [
-      'Babarpur Ext Terminal (Maujpur Crossing)',
-      'Maujpur Babarpur Metro Station',
-      'Vijay Park / Kabir Nagar',
-      'Krishna Marg Kardam Puri',
-      'C4 Yamuna Vihar Crossing',
-      'Gokul Puri Terminal',
-      'Yamuna Vihar C-4 Terminal',
-      'Yamuna Vihar Brijpuri',
-      'Yamuna Vihar B-Block',
-      'Bhajanpura',
-      'Khajuri (Wazirabad Road)',
-      'Gurudwara Nanaksar Crossing (Signature Bridge)',
-      'Wazirabad Crossing GT Road',
-      'Gopalpur / Jagatpur Crossing',
-      'Gandhi Vihar',
-      'CV Raman ITI',
-      'Burari Crossing',
-      'Mukundpur Crossing',
-      'Jahangirpuri Outer Ring Road',
-      'Jagjivan Ram Hospital',
-      'Bhalaswa Crossing',
-      'Mukarba Chowk (Shaheed Captain Vikram Batra Flyover)',
-      'Haiderpur Metro Station',
-      'Badli Crossing',
-      'PS Badli',
-      'Haiderpur Water Works',
-      'Pitampura BV Block',
-      'Uttari Pitampura',
-      'Pitampura Power House',
-      'Madhuban Chowk Outer Ring Road',
-      'Saraswati Vihar C Block',
-      'Deepali Chowk Ring Road',
-      'Kali Mata Mandir',
-      'Pushpanjali Enclave',
-      'Rohini Depot 3',
-      'Mangolpur School (Outer Ring Road)',
-      'West Enclave (Outer Ring Road)',
-      'Mangolpuri B Block (Outer Ring Road)',
-      'Peeragarhi Metro Station / Mian Wali Nagar',
-      'Udyog Nagar',
-      'Inder Enclave',
-      'Nangloi Depot / Jwalapuri',
-      'Maharaja Surajmal Stadium',
-      'Sultanpuri Crossing',
-      'Nangloi Metro Station',
-      'Nangloi JJ Colony Lokesh Cinema',
+      'Babarpur Ext Terminal (Maujpur Crossing)', 'Maujpur Babarpur Metro Station', 'Vijay Park / Kabir Nagar',
+      'Krishna Marg Kardam Puri', 'C4 Yamuna Vihar Crossing', 'Gokul Puri Terminal', 'Yamuna Vihar C-4 Terminal',
+      'Yamuna Vihar Brijpuri', 'Yamuna Vihar B-Block', 'Bhajanpura', 'Khajuri (Wazirabad Road)',
+      'Gurudwara Nanaksar Crossing (Signature Bridge)', 'Wazirabad Crossing GT Road', 'Gopalpur / Jagatpur Crossing',
+      'Gandhi Vihar', 'CV Raman ITI', 'Burari Crossing', 'Mukundpur Crossing', 'Jahangirpuri Outer Ring Road',
+      'Jagjivan Ram Hospital', 'Bhalaswa Crossing', 'Mukarba Chowk (Shaheed Captain Vikram Batra Flyover)',
+      'Haiderpur Metro Station', 'Badli Crossing', 'PS Badli', 'Haiderpur Water Works', 'Pitampura BV Block',
+      'Uttari Pitampura', 'Pitampura Power House', 'Madhuban Chowk Outer Ring Road', 'Saraswati Vihar C Block',
+      'Deepali Chowk Ring Road', 'Kali Mata Mandir', 'Pushpanjali Enclave', 'Rohini Depot 3',
+      'Mangolpur School (Outer Ring Road)', 'West Enclave (Outer Ring Road)', 'Mangolpuri B Block (Outer Ring Road)',
+      'Peeragarhi Metro Station / Mian Wali Nagar', 'Udyog Nagar', 'Inder Enclave', 'Nangloi Depot / Jwalapuri',
+      'Maharaja Surajmal Stadium', 'Sultanpuri Crossing', 'Nangloi Metro Station', 'Nangloi JJ Colony Lokesh Cinema',
       'Qamruddin Nagar Terminal'
     ];
 
     const stops405Names = [
-      'ISBT Kashmere Gate',
-      'Red Fort',
-      'ITO',
-      'Pragati Maidan',
-      'Ashram Chowk',
-      'Badarpur Border'
+      'ISBT Kashmere Gate', 'Red Fort', 'ITO', 'Pragati Maidan', 'Ashram Chowk', 'Badarpur Border'
     ];
 
     const routes = {
       '192': {
-        label: 'Bus 192',
-        color: '#0f766e',
-        stops: buildStopsFromAnchors(stops192Names, [
-          [28.6675, 77.2282],
-          [28.6815, 77.2130],
-          [28.7250, 77.2040],
-          [28.7592, 77.1938],
-          [28.7720, 77.1750]
-        ])
+        label: 'Bus 192', color: '#0f766e',
+        stops: buildStopsFromAnchors(stops192Names, [[28.6675, 77.2282], [28.6815, 77.2130], [28.7250, 77.2040], [28.7592, 77.1938], [28.7720, 77.1750]])
       },
       '254': {
-        label: 'Bus 254',
-        color: '#2563eb',
-        stops: buildStopsFromAnchors(stops254Names, [
-          [28.6918, 77.2785],
-          [28.7200, 77.2450],
-          [28.7450, 77.1750],
-          [28.7030, 77.1310],
-          [28.6770, 77.0640]
-        ])
+        label: 'Bus 254', color: '#2563eb',
+        stops: buildStopsFromAnchors(stops254Names, [[28.6918, 77.2785], [28.7200, 77.2450], [28.7450, 77.1750], [28.7030, 77.1310], [28.6770, 77.0640]])
       },
       '405': {
-        label: 'Bus 405',
-        color: '#7c3aed',
-        stops: buildStopsFromAnchors(stops405Names, [
-          [28.6675, 77.2282],
-          [28.6562, 77.2410],
-          [28.6289, 77.2412],
-          [28.5716, 77.2588],
-          [28.5030, 77.3026]
-        ])
+        label: 'Bus 405', color: '#7c3aed',
+        stops: buildStopsFromAnchors(stops405Names, [[28.6675, 77.2282], [28.6562, 77.2410], [28.6289, 77.2412], [28.5716, 77.2588], [28.5030, 77.3026]])
       }
     };
 
@@ -344,19 +931,9 @@
     let watchId = null;
     let demoStep = 0;
 
-    function speak(text, onDone) {
-      window.speechSynthesis.cancel();
-      const msg = new SpeechSynthesisUtterance(text);
-      msg.rate = 0.92;
-      if (onDone) msg.onend = onDone;
-      window.speechSynthesis.speak(msg);
-    }
-
     function vibrateAlert(pattern) {
       if (navigator.vibrate) navigator.vibrate(pattern);
     }
-
-    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 
     function listenOnce(promptText, onResult) {
       const voiceBtn = document.getElementById('voiceBtn');
@@ -439,10 +1016,7 @@
 
       for (let i = minIndex; i < stops.length; i++) {
         const cleanName = normalizeText(stops[i].name);
-
-        if (cleanSpoken.includes(cleanName)) {
-          return i;
-        }
+        if (cleanSpoken.includes(cleanName)) return i;
 
         const tokens = cleanName.split(' ').filter(w => w.length > 2 && !ignoreWords.has(w));
         const spokenWords = cleanSpoken.split(' ').filter(w => w.length > 2 && !ignoreWords.has(w));
@@ -453,26 +1027,15 @@
         for (const tok of tokens) {
           let tokenHit = false;
           for (const sw of spokenWords) {
-            if (sw === tok) {
-              score += tok.length * 3;
-              tokenHit = true;
-            } else if (sw.includes(tok) || tok.includes(sw)) {
-              score += Math.min(tok.length, sw.length) * 2;
-              tokenHit = true;
-            } else if (tok.length >= 4 && sw.length >= 4 && tok.slice(0, 4) === sw.slice(0, 4)) {
-              score += 5;
-              tokenHit = true;
-            }
+            if (sw === tok) { score += tok.length * 3; tokenHit = true; }
+            else if (sw.includes(tok) || tok.includes(sw)) { score += Math.min(tok.length, sw.length) * 2; tokenHit = true; }
+            else if (tok.length >= 4 && sw.length >= 4 && tok.slice(0, 4) === sw.slice(0, 4)) { score += 5; tokenHit = true; }
           }
           if (tokenHit) matchedTokens++;
         }
 
         if (matchedTokens >= 2) score += 8;
-
-        if (score > bestScore) {
-          bestScore = score;
-          bestIdx = i;
-        }
+        if (score > bestScore) { bestScore = score; bestIdx = i; }
       }
 
       return bestScore >= 4 ? bestIdx : -1;
@@ -503,12 +1066,10 @@
 
           listenOnce('Tell your ending point.', (endSpeech, rawEnd) => {
             let eIdx = matchStopIndex(endSpeech, sIdx + 1);
-
             if (eIdx === -1) {
               const anyIdx = matchStopIndex(endSpeech, 0);
               if (anyIdx > sIdx) eIdx = anyIdx;
             }
-
             if (eIdx === -1) {
               document.getElementById('heardBox').innerText =
                 `Could not match ending stop "${rawEnd}" after ${stops[sIdx].name}. Try saying the ending point again.`;
@@ -557,7 +1118,6 @@
       if (routeLine) map.removeLayer(routeLine);
       stopMarkers.forEach(m => map.removeLayer(m));
       stopMarkers = [];
-
       if (endIdx <= startIdx) return;
 
       const slice = stops.slice(startIdx, endIdx + 1);
@@ -566,9 +1126,7 @@
         const marker = L.circleMarker([s.lat, s.lng], {
           radius: (i === 0 || i === slice.length - 1) ? 8 : 5,
           fillColor: i === slice.length - 1 ? '#16a34a' : routeColor,
-          color: '#ffffff',
-          weight: 2,
-          fillOpacity: 1
+          color: '#ffffff', weight: 2, fillOpacity: 1
         }).bindPopup(label).addTo(map);
         stopMarkers.push(marker);
       });
@@ -578,8 +1136,7 @@
       if (slice.length > maxWaypoints) {
         sampled = [];
         for (let i = 0; i < maxWaypoints; i++) {
-          const idx = Math.round((i / (maxWaypoints - 1)) * (slice.length - 1));
-          sampled.push(slice[idx]);
+          sampled.push(slice[Math.round((i / (maxWaypoints - 1)) * (slice.length - 1))]);
         }
       }
 
