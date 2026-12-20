@@ -1,101 +1,715 @@
-function matchStopIndex(spokenText, minIndex = 0) {
-  const cleanSpoken = spokenText
-    .toLowerCase()
-    .replace(/[()\/\-.,]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RouteCue - Voice Bus Guide</title>
+  <meta name="theme-color" content="#0f766e">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: #f4f7f6;
+      color: #0f172a;
+      max-width: 640px;
+      margin-inline: auto;
+      transition: background 0.25s ease;
+    }
+    body.alert-soon { background: #fef3c7; }
+    body.alert-exit { background: #bbf7d0; animation: flash 0.8s infinite alternate; }
+    @keyframes flash {
+      from { background: #86efac; }
+      to { background: #16a34a; }
+    }
+    header { margin-bottom: 12px; }
+    h1 { font-size: 1.8rem; margin: 0; color: #0f766e; letter-spacing: -0.02em; }
+    .tagline { font-size: 0.92rem; color: #475569; margin: 2px 0 0; }
+    .card {
+      background: #ffffff;
+      padding: 18px;
+      border-radius: 20px;
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
+      margin-bottom: 14px;
+    }
+    .voice-btn {
+      width: 100%;
+      padding: 20px 16px;
+      font-size: 1.2rem;
+      font-weight: 800;
+      border: none;
+      border-radius: 16px;
+      cursor: pointer;
+      background: #0f766e;
+      color: #ffffff;
+      margin-bottom: 12px;
+      box-shadow: 0 4px 12px rgba(15, 118, 110, 0.25);
+    }
+    .voice-btn.listening {
+      background: #dc2626;
+      animation: pulse 1s infinite alternate;
+    }
+    @keyframes pulse {
+      from { transform: scale(1); }
+      to { transform: scale(1.02); }
+    }
+    .heard-box {
+      background: #f0fdfa;
+      border: 2px dashed #5eead4;
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 0.96rem;
+      color: #134e4a;
+      margin-bottom: 12px;
+      min-height: 44px;
+    }
+    label { display: block; font-weight: 700; color: #334155; margin-bottom: 4px; font-size: 0.9rem; }
+    select {
+      width: 100%;
+      padding: 11px;
+      font-size: 0.98rem;
+      border-radius: 10px;
+      border: 2px solid #cbd5e1;
+      background: #f8fafc;
+      margin-bottom: 10px;
+      color: #0f172a;
+    }
+    #map {
+      width: 100%;
+      height: 240px;
+      border-radius: 14px;
+      border: 2px solid #cbd5e1;
+      margin: 10px 0;
+      z-index: 1;
+    }
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+    .big-btn {
+      width: 100%;
+      padding: 14px;
+      font-size: 1rem;
+      font-weight: 700;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      background: #0f766e;
+      color: #ffffff;
+    }
+    .big-btn.stop { background: #dc2626; }
+    .big-btn.demo { background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe; }
+    .progress-wrap {
+      background: #e2e8f0;
+      border-radius: 999px;
+      height: 14px;
+      overflow: hidden;
+      margin: 10px 0;
+    }
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: #0f766e;
+      transition: width 0.4s ease;
+    }
+    .status-banner {
+      padding: 16px;
+      border-radius: 16px;
+      background: #f1f5f9;
+      border: 2px solid #cbd5e1;
+      text-align: center;
+      margin-top: 8px;
+    }
+    .status-banner.soon { background: #fef3c7; border-color: #f59e0b; color: #78350f; }
+    .status-banner.exit { background: #16a34a; border-color: #14532d; color: #ffffff; }
+    .status-title { font-size: 1.35rem; font-weight: 800; margin: 0 0 4px; }
+    .status-sub { font-size: 1rem; margin: 0; font-weight: 500; }
+    .gps-info { font-size: 0.85rem; color: #475569; margin-top: 8px; text-align: center; }
+  </style>
+</head>
+<body>
 
-  // Common generic words that appear in many stop names
-  const ignoreWords = new Set([
-    'station', 'metro', 'crossing', 'chowk', 'block', 'marg', 'road',
-    'outer', 'ring', 'terminal', 'ext', 'school', 'authority', 'hospital',
-    'colony', 'village', 'depot', 'flyover', 'mandir', 'garden', 'hostel',
-    'office', 'more', 'vihar', 'nagar', 'enclave'
-  ]);
+  <header>
+    <h1>RouteCue</h1>
+    <p class="tagline">Voice bus setup, live route path, meters &amp; visual/audio alerts</p>
+  </header>
 
-  let bestIdx = -1;
-  let bestScore = 0;
+  <div class="card">
+    <button id="voiceBtn" class="voice-btn" onclick="startVoiceWizard()">
+      Tap &amp; Speak Bus No. (192, 254, 405)
+    </button>
+    <div id="heardBox" class="heard-box">
+      Tap the big button above and speak your bus number, starting point, and ending point.
+    </div>
 
-  for (let i = minIndex; i < stops.length; i++) {
-    const cleanName = stops[i].name
-      .toLowerCase()
-      .replace(/[()\/\-.,]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
+    <label for="busRoute">Bus Route (Auto-filled by voice or manual)</label>
+    <select id="busRoute" onchange="loadRouteStops()">
+      <option value="192">Bus 192 - ISBT Kashmere Gate to Keshav Nagar Mukti Ashram (34 stops)</option>
+      <option value="254">Bus 254 - Babarpur Ext Terminal to Qamruddin Nagar Terminal (47 stops)</option>
+      <option value="405">Bus 405 - ISBT Kashmere Gate to Badarpur Border</option>
+    </select>
 
-    // 1. Direct substring match gets highest priority
-    if (cleanSpoken.includes(cleanName) || cleanName.includes(cleanSpoken)) {
-      return i;
+    <div class="row">
+      <div>
+        <label for="startStop">Starting Stop</label>
+        <select id="startStop" onchange="drawSelectedRoute()"></select>
+      </div>
+      <div>
+        <label for="endStop">Ending Stop</label>
+        <select id="endStop" onchange="drawSelectedRoute()"></select>
+      </div>
+    </div>
+
+    <div id="map"></div>
+
+    <div class="row">
+      <button id="trackBtn" class="big-btn" onclick="toggleTracking()">Start Live GPS</button>
+      <button class="big-btn demo" onclick="simulateNextStop()">Demo Next Stop</button>
+    </div>
+
+    <div class="progress-wrap">
+      <div id="progressBar" class="progress-bar"></div>
+    </div>
+
+    <div id="statusBanner" class="status-banner">
+      <div id="statusTitle" class="status-title">Ready to Board</div>
+      <div id="statusSub" class="status-sub">Speak your route or tap Demo Next Stop.</div>
+    </div>
+
+    <div id="gpsInfo" class="gps-info">GPS status: waiting for permission</div>
+  </div>
+
+  <script>
+    function buildStopsFromAnchors(names, anchors) {
+      const n = names.length;
+      return names.map((name, idx) => {
+        if (n === 1) return { name, lat: anchors[0][0], lng: anchors[0][1] };
+        const t = (idx / (n - 1)) * (anchors.length - 1);
+        const seg = Math.min(Math.floor(t), anchors.length - 2);
+        const frac = t - seg;
+        const lat = anchors[seg][0] + (anchors[seg + 1][0] - anchors[seg][0]) * frac;
+        const lng = anchors[seg][1] + (anchors[seg + 1][1] - anchors[seg][1]) * frac;
+        return { name, lat: Number(lat.toFixed(5)), lng: Number(lng.toFixed(5)) };
+      });
     }
 
-    // 2. Token match score (ignoring generic words)
-    const tokens = cleanName.split(' ').filter(w => w.length > 2 && !ignoreWords.has(w));
-    const spokenWords = cleanSpoken.split(' ').filter(w => w.length > 2);
+    const stops192Names = [
+      'ISBT Kashmere Gate / ISBT Nityanand Marg',
+      'Ludlow Castle',
+      'Exchange Store / Civil Lines Metro Station',
+      'IP College',
+      'Old Secretariat (Postal Account Office)',
+      'Vidhan Sabha Metro Station',
+      'Khyber Pass',
+      'Mall Road Ring Road',
+      'Vishwa Vidyalaya Metro Station',
+      'INS Hostel',
+      'GTB Nagar / GTB Nagar Metro Station',
+      'TB Hospital',
+      'Balmiki Gandhi Ashram',
+      'Dhaka Village',
+      'Radio Colony',
+      'Nirankari Colony',
+      'CV Raman ITI',
+      'Nirankari Sarovar / Burari Crossing',
+      'Hardev Nagar / Jharoda Crossing (Burari)',
+      'Burari Authority',
+      'Jharoda Dairy Crossing',
+      'Sant Nagar A1',
+      'Balti Factory / Kamal Vihar',
+      'Sarvodhya Vidyalaya Burari',
+      'Burari School',
+      'Burari Village',
+      'Ekta Garden Harijan Basti',
+      'Burari Garhi',
+      'Laxmi Vihar',
+      'Kaushik Enclave',
+      'Amrit Vihar',
+      'Nathupura Terminal',
+      'Ibrahim Pur More',
+      'Keshav Nagar Mukti Ashram'
+    ];
 
-    let score = 0;
-    for (const tok of tokens) {
-      for (const sw of spokenWords) {
-        if (sw === tok) {
-          score += tok.length * 2; // exact word match
-        } else if (sw.includes(tok) || tok.includes(sw)) {
-          score += Math.min(tok.length, sw.length); // partial match
-        } else if (tok.length >= 4 && sw.length >= 4 && tok.slice(0, 4) === sw.slice(0, 4)) {
-          score += 4; // catches slight spelling differences from voice recognition
+    const stops254Names = [
+      'Babarpur Ext Terminal (Maujpur Crossing)',
+      'Maujpur Babarpur Metro Station',
+      'Vijay Park / Kabir Nagar',
+      'Krishna Marg Kardam Puri',
+      'C4 Yamuna Vihar Crossing',
+      'Gokul Puri Terminal',
+      'Yamuna Vihar C-4 Terminal',
+      'Yamuna Vihar Brijpuri',
+      'Yamuna Vihar B-Block',
+      'Bhajanpura',
+      'Khajuri (Wazirabad Road)',
+      'Gurudwara Nanaksar Crossing (Signature Bridge)',
+      'Wazirabad Crossing GT Road',
+      'Gopalpur / Jagatpur Crossing',
+      'Gandhi Vihar',
+      'CV Raman ITI',
+      'Burari Crossing',
+      'Mukundpur Crossing',
+      'Jahangirpuri Outer Ring Road',
+      'Jagjivan Ram Hospital',
+      'Bhalaswa Crossing',
+      'Mukarba Chowk (Shaheed Captain Vikram Batra Flyover)',
+      'Haiderpur Metro Station',
+      'Badli Crossing',
+      'PS Badli',
+      'Haiderpur Water Works',
+      'Pitampura BV Block',
+      'Uttari Pitampura',
+      'Pitampura Power House',
+      'Madhuban Chowk Outer Ring Road',
+      'Saraswati Vihar C Block',
+      'Deepali Chowk Ring Road',
+      'Kali Mata Mandir',
+      'Pushpanjali Enclave',
+      'Rohini Depot 3',
+      'Mangolpur School (Outer Ring Road)',
+      'West Enclave (Outer Ring Road)',
+      'Mangolpuri B Block (Outer Ring Road)',
+      'Peeragarhi Metro Station / Mian Wali Nagar',
+      'Udyog Nagar',
+      'Inder Enclave',
+      'Nangloi Depot / Jwalapuri',
+      'Maharaja Surajmal Stadium',
+      'Sultanpuri Crossing',
+      'Nangloi Metro Station',
+      'Nangloi JJ Colony Lokesh Cinema',
+      'Qamruddin Nagar Terminal'
+    ];
+
+    const stops405Names = [
+      'ISBT Kashmere Gate',
+      'Red Fort',
+      'ITO',
+      'Pragati Maidan',
+      'Ashram Chowk',
+      'Badarpur Border'
+    ];
+
+    const routes = {
+      '192': {
+        label: 'Bus 192',
+        color: '#0f766e',
+        stops: buildStopsFromAnchors(stops192Names, [
+          [28.6675, 77.2282],
+          [28.6815, 77.2130],
+          [28.7250, 77.2040],
+          [28.7592, 77.1938],
+          [28.7720, 77.1750]
+        ])
+      },
+      '254': {
+        label: 'Bus 254',
+        color: '#2563eb',
+        stops: buildStopsFromAnchors(stops254Names, [
+          [28.6918, 77.2785],
+          [28.7200, 77.2450],
+          [28.7450, 77.1750],
+          [28.7030, 77.1310],
+          [28.6770, 77.0640]
+        ])
+      },
+      '405': {
+        label: 'Bus 405',
+        color: '#7c3aed',
+        stops: buildStopsFromAnchors(stops405Names, [
+          [28.6675, 77.2282],
+          [28.6562, 77.2410],
+          [28.6289, 77.2412],
+          [28.5716, 77.2588],
+          [28.5030, 77.3026]
+        ])
+      }
+    };
+
+    let stops = routes['192'].stops;
+    let routeColor = routes['192'].color;
+
+    const map = L.map('map').setView([28.695, 77.215], 11);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    let routeLine = null;
+    let stopMarkers = [];
+    let userMarker = null;
+    let watchId = null;
+    let demoStep = 0;
+
+    function speak(text, onDone) {
+      window.speechSynthesis.cancel();
+      const msg = new SpeechSynthesisUtterance(text);
+      msg.rate = 0.92;
+      if (onDone) msg.onend = onDone;
+      window.speechSynthesis.speak(msg);
+    }
+
+    function vibrateAlert(pattern) {
+      if (navigator.vibrate) navigator.vibrate(pattern);
+    }
+
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    function listenOnce(promptText, onResult) {
+      const voiceBtn = document.getElementById('voiceBtn');
+      const heardBox = document.getElementById('heardBox');
+      heardBox.innerText = promptText;
+
+      if (!SpeechRec) {
+        heardBox.innerText = 'Voice input not supported in this browser. Use Chrome on Android or desktop.';
+        speak('Voice input is not supported in this browser.');
+        return;
+      }
+
+      speak(promptText, () => {
+        const rec = new SpeechRec();
+        rec.lang = 'en-IN';
+        rec.interimResults = false;
+        rec.maxAlternatives = 3;
+
+        voiceBtn.classList.add('listening');
+        voiceBtn.innerText = 'Listening... Speak now';
+
+        rec.onresult = (event) => {
+          const alternatives = [];
+          for (let i = 0; i < event.results[0].length; i++) {
+            alternatives.push(event.results[0][i].transcript.trim());
+          }
+          const primary = alternatives[0];
+          heardBox.innerText = 'Heard: "' + primary + '"';
+          voiceBtn.classList.remove('listening');
+          voiceBtn.innerText = 'Tap & Speak Bus No. (192, 254, 405)';
+          onResult(alternatives.join(' ').toLowerCase(), primary);
+        };
+
+        rec.onerror = (err) => {
+          voiceBtn.classList.remove('listening');
+          voiceBtn.innerText = 'Tap & Speak Bus No. (192, 254, 405)';
+          heardBox.innerText = 'Could not hear clearly (' + err.error + '). Tap the button to try again.';
+          speak('Sorry, I did not catch that. Tap the button to try again.');
+        };
+
+        rec.start();
+      });
+    }
+
+    function normalizeText(str) {
+      return str
+        .toLowerCase()
+        .replace(/kashmiri/g, 'kashmere')
+        .replace(/baadli/g, 'badli')
+        .replace(/piragarhi|pira garhi|peeragarhi/g, 'peeragarhi')
+        .replace(/bhalswa/g, 'bhalaswa')
+        .replace(/gokulpuri/g, 'gokul puri')
+        .replace(/keshavpuram/g, 'keshav puram')
+        .replace(/shastri/g, 'shastri')
+        .replace(/[()\/\-.,]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function matchStopIndex(spokenText, minIndex = 0) {
+      const cleanSpoken = normalizeText(spokenText);
+      const ignoreWords = new Set([
+        'station', 'metro', 'crossing', 'chowk', 'block', 'marg', 'road',
+        'outer', 'ring', 'terminal', 'ext', 'school', 'authority', 'hospital',
+        'colony', 'village', 'depot', 'flyover', 'mandir', 'garden', 'hostel',
+        'office', 'more', 'vihar', 'nagar', 'enclave', 'pur', 'puri', 'gate',
+        'the', 'to', 'from', 'stop'
+      ]);
+
+      let bestIdx = -1;
+      let bestScore = 0;
+
+      for (let i = minIndex; i < stops.length; i++) {
+        const cleanName = normalizeText(stops[i].name);
+
+        if (cleanSpoken.includes(cleanName)) {
+          return i;
+        }
+
+        const tokens = cleanName.split(' ').filter(w => w.length > 2 && !ignoreWords.has(w));
+        const spokenWords = cleanSpoken.split(' ').filter(w => w.length > 2 && !ignoreWords.has(w));
+
+        let score = 0;
+        let matchedTokens = 0;
+
+        for (const tok of tokens) {
+          let tokenHit = false;
+          for (const sw of spokenWords) {
+            if (sw === tok) {
+              score += tok.length * 3;
+              tokenHit = true;
+            } else if (sw.includes(tok) || tok.includes(sw)) {
+              score += Math.min(tok.length, sw.length) * 2;
+              tokenHit = true;
+            } else if (tok.length >= 4 && sw.length >= 4 && tok.slice(0, 4) === sw.slice(0, 4)) {
+              score += 5;
+              tokenHit = true;
+            }
+          }
+          if (tokenHit) matchedTokens++;
+        }
+
+        // Bonus when multiple distinctive words of the same stop match
+        if (matchedTokens >= 2) score += 8;
+
+        if (score > bestScore) {
+          bestScore = score;
+          bestIdx = i;
         }
       }
+
+      return bestScore >= 4 ? bestIdx : -1;
     }
 
-    if (score > bestScore) {
-      bestScore = score;
-      bestIdx = i;
-    }
-  }
+    function startVoiceWizard() {
+      listenOnce('Which bus number? Say 192, 254, or 405.', (busSpeech) => {
+        let chosen = null;
+        if (busSpeech.includes('192') || busSpeech.includes('one nine two') || busSpeech.includes('one ninety two')) chosen = '192';
+        else if (busSpeech.includes('254') || busSpeech.includes('two five four') || busSpeech.includes('two fifty four')) chosen = '254';
+        else if (busSpeech.includes('405') || busSpeech.includes('four zero five') || busSpeech.includes('four oh five')) chosen = '405';
 
-  return bestScore >= 4 ? bestIdx : -1;
-}
-
-function startVoiceWizard() {
-  listenOnce('Which bus number? Say 192, 254, or 405.', (busSpeech) => {
-    let chosen = null;
-    if (busSpeech.includes('192') || busSpeech.includes('one nine two') || busSpeech.includes('one ninety two')) chosen = '192';
-    else if (busSpeech.includes('254') || busSpeech.includes('two five four') || busSpeech.includes('two fifty four')) chosen = '254';
-    else if (busSpeech.includes('405') || busSpeech.includes('four zero five') || busSpeech.includes('four oh five')) chosen = '405';
-
-    if (!chosen) {
-      speak('Bus not found. Please say 192, 254, or 405.');
-      return;
-    }
-
-    document.getElementById('busRoute').value = chosen;
-    loadRouteStops();
-
-    listenOnce(`Bus ${chosen}. Tell your starting point.`, (startSpeech) => {
-      let sIdx = matchStopIndex(startSpeech, 0);
-      if (sIdx === -1) {
-        sIdx = 0;
-        document.getElementById('heardBox').innerText = `Could not match "${startSpeech}". Defaulting to ${stops[0].name}.`;
-      }
-      document.getElementById('startStop').value = String(sIdx);
-
-      listenOnce('Tell your ending point.', (endSpeech) => {
-        // Only search stops AFTER the starting point (sIdx + 1)
-        let eIdx = matchStopIndex(endSpeech, sIdx + 1);
-
-        if (eIdx === -1) {
-          document.getElementById('heardBox').innerText =
-            `Could not match ending stop "${endSpeech}" after ${stops[sIdx].name}. Try saying it again or pick it manually.`;
-          speak('I could not match that ending stop. Please try again.');
+        if (!chosen) {
+          speak('Bus not found. Please say 192, 254, or 405.');
           return;
         }
 
-        document.getElementById('endStop').value = String(eIdx);
-        demoStep = 0;
-        drawSelectedRoute();
+        document.getElementById('busRoute').value = chosen;
+        loadRouteStops();
 
-        const msg = `Bus ${chosen} from ${stops[sIdx].name} to ${stops[eIdx].name}. Starting live alerts.`;
-        document.getElementById('heardBox').innerText = msg;
-        speak(msg, () => toggleTracking());
+        listenOnce(`Bus ${chosen}. Tell your starting point.`, (startSpeech, rawStart) => {
+          let sIdx = matchStopIndex(startSpeech, 0);
+          if (sIdx === -1) {
+            sIdx = 0;
+            document.getElementById('heardBox').innerText = `Heard "${rawStart}". Defaulting start to ${stops[0].name}.`;
+          }
+          document.getElementById('startStop').value = String(sIdx);
+
+          listenOnce('Tell your ending point.', (endSpeech, rawEnd) => {
+            let eIdx = matchStopIndex(endSpeech, sIdx + 1);
+
+            // If not found strictly after sIdx, check full list in case user spoke a stop near the end
+            if (eIdx === -1) {
+              const anyIdx = matchStopIndex(endSpeech, 0);
+              if (anyIdx > sIdx) eIdx = anyIdx;
+            }
+
+            if (eIdx === -1) {
+              document.getElementById('heardBox').innerText =
+                `Could not match ending stop "${rawEnd}" after ${stops[sIdx].name}. Try saying the ending point again.`;
+              speak('I did not catch that ending point. Tap the button to try again.');
+              return;
+            }
+
+            document.getElementById('endStop').value = String(eIdx);
+            demoStep = 0;
+            drawSelectedRoute();
+
+            const msg = `Bus ${chosen} from ${stops[sIdx].name} to ${stops[eIdx].name}. Starting live alerts.`;
+            document.getElementById('heardBox').innerText = msg;
+            speak(msg, () => toggleTracking());
+          });
+        });
       });
-    });
-  });
-}
+    }
+
+    function loadRouteStops() {
+      const selectedKey = document.getElementById('busRoute').value;
+      const route = routes[selectedKey];
+      stops = route.stops;
+      routeColor = route.color;
+      demoStep = 0;
+
+      const startSel = document.getElementById('startStop');
+      const endSel = document.getElementById('endStop');
+      startSel.innerHTML = '';
+      endSel.innerHTML = '';
+
+      stops.forEach((s, i) => {
+        if (i < stops.length - 1) startSel.innerHTML += `<option value="${i}">${i + 1}. ${s.name}</option>`;
+        if (i > 0) endSel.innerHTML += `<option value="${i}">${i + 1}. ${s.name}</option>`;
+      });
+
+      startSel.value = '0';
+      endSel.value = String(stops.length - 1);
+      drawSelectedRoute();
+    }
+
+    async function drawSelectedRoute() {
+      const startIdx = parseInt(document.getElementById('startStop').value, 10);
+      const endIdx = parseInt(document.getElementById('endStop').value, 10);
+
+      if (routeLine) map.removeLayer(routeLine);
+      stopMarkers.forEach(m => map.removeLayer(m));
+      stopMarkers = [];
+
+      if (endIdx <= startIdx) return;
+
+      const slice = stops.slice(startIdx, endIdx + 1);
+      slice.forEach((s, i) => {
+        const label = i === 0 ? 'Start: ' + s.name : (i === slice.length - 1 ? 'Exit: ' + s.name : s.name);
+        const marker = L.circleMarker([s.lat, s.lng], {
+          radius: (i === 0 || i === slice.length - 1) ? 8 : 5,
+          fillColor: i === slice.length - 1 ? '#16a34a' : routeColor,
+          color: '#ffffff',
+          weight: 2,
+          fillOpacity: 1
+        }).bindPopup(label).addTo(map);
+        stopMarkers.push(marker);
+      });
+
+      const maxWaypoints = 24;
+      let sampled = slice;
+      if (slice.length > maxWaypoints) {
+        sampled = [];
+        for (let i = 0; i < maxWaypoints; i++) {
+          const idx = Math.round((i / (maxWaypoints - 1)) * (slice.length - 1));
+          sampled.push(slice[idx]);
+        }
+      }
+
+      const coords = sampled.map(s => `${s.lng},${s.lat}`).join(';');
+      try {
+        const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson`);
+        const data = await res.json();
+        const roadPoints = data.routes[0].geometry.coordinates.map(p => [p[1], p[0]]);
+        routeLine = L.polyline(roadPoints, { color: routeColor, weight: 6, opacity: 0.85 }).addTo(map);
+      } catch {
+        routeLine = L.polyline(slice.map(s => [s.lat, s.lng]), { color: routeColor, weight: 6, opacity: 0.85 }).addTo(map);
+      }
+      map.fitBounds(routeLine.getBounds(), { padding: [24, 24] });
+    }
+
+    function updateUserPin(lat, lng) {
+      if (userMarker) userMarker.setLatLng([lat, lng]);
+      else {
+        userMarker = L.circleMarker([lat, lng], {
+          radius: 9, fillColor: '#2563eb', color: '#ffffff', weight: 3, fillOpacity: 1
+        }).bindPopup('You are here').addTo(map);
+      }
+      map.panTo([lat, lng]);
+    }
+
+    function haversineMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLon = (lon2 - lon1) * Math.PI / 180;
+      const a = Math.sin(dLat / 2) ** 2 +
+        Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+        Math.sin(dLon / 2) ** 2;
+      return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+    }
+
+    function updateUI(stopsLeft, destName, meters) {
+      const banner = document.getElementById('statusBanner');
+      const title = document.getElementById('statusTitle');
+      const sub = document.getElementById('statusSub');
+      const bar = document.getElementById('progressBar');
+
+      document.body.classList.remove('alert-soon', 'alert-exit');
+      banner.classList.remove('soon', 'exit');
+
+      const distText = meters < 1000
+        ? meters + ' meters away'
+        : (meters / 1000).toFixed(2) + ' km (' + meters + ' m) away';
+
+      if (stopsLeft <= 0 || meters <= 200) {
+        bar.style.width = '100%';
+        document.body.classList.add('alert-exit');
+        banner.classList.add('exit');
+        title.innerText = 'GET OFF NOW!';
+        sub.innerText = 'You have reached ' + destName + ' (' + meters + ' m).';
+        speak('Time to get off the bus. You are at ' + destName + ', ' + meters + ' meters away.');
+        vibrateAlert([500, 200, 500, 200, 800]);
+      } else if (stopsLeft === 1 || meters <= 900) {
+        bar.style.width = '80%';
+        document.body.classList.add('alert-soon');
+        banner.classList.add('soon');
+        title.innerText = 'PREPARE TO EXIT (1 Stop Left)';
+        sub.innerText = 'Next stop: ' + destName + ' - ' + distText;
+        speak('One stop left. ' + destName + ' is ' + meters + ' meters away. Prepare to get off.');
+        vibrateAlert([300, 150, 300]);
+      } else {
+        const startIdx = parseInt(document.getElementById('startStop').value, 10);
+        const endIdx = parseInt(document.getElementById('endStop').value, 10);
+        const total = Math.max(1, endIdx - startIdx);
+        const done = Math.max(0, total - stopsLeft);
+        bar.style.width = Math.round((done / total) * 100) + '%';
+        title.innerText = stopsLeft + ' Stops Remaining';
+        sub.innerText = destName + ' - ' + distText;
+        speak(stopsLeft + ' stops left. ' + destName + ' is ' + distText + '.');
+      }
+    }
+
+    function toggleTracking() {
+      const btn = document.getElementById('trackBtn');
+      const gpsInfo = document.getElementById('gpsInfo');
+
+      if (watchId !== null) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+        btn.innerText = 'Start Live GPS';
+        btn.classList.remove('stop');
+        document.body.classList.remove('alert-soon', 'alert-exit');
+        gpsInfo.innerText = 'GPS tracking stopped.';
+        return;
+      }
+
+      if (!navigator.geolocation) {
+        gpsInfo.innerText = 'Geolocation is not supported by this browser.';
+        return;
+      }
+
+      const endIdx = parseInt(document.getElementById('endStop').value, 10);
+      const dest = stops[endIdx];
+      btn.innerText = 'Stop Live GPS';
+      btn.classList.add('stop');
+      gpsInfo.innerText = 'Requesting location permission...';
+
+      watchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          const { latitude, longitude } = pos.coords;
+          updateUserPin(latitude, longitude);
+          const meters = haversineMeters(latitude, longitude, dest.lat, dest.lng);
+          gpsInfo.innerText = `Live GPS (${latitude.toFixed(4)}, ${longitude.toFixed(4)}) - ${meters} m to ${dest.name}`;
+
+          if (meters <= 200) updateUI(0, dest.name, meters);
+          else if (meters <= 900) updateUI(1, dest.name, meters);
+          else updateUI(Math.max(2, Math.round(meters / 1500)), dest.name, meters);
+        },
+        (err) => {
+          gpsInfo.innerText = 'Location denied/unavailable (' + err.message + '). Use Demo Next Stop.';
+        },
+        { enableHighAccuracy: true, maximumAge: 5000 }
+      );
+    }
+
+    function simulateNextStop() {
+      const startIdx = parseInt(document.getElementById('startStop').value, 10);
+      const endIdx = parseInt(document.getElementById('endStop').value, 10);
+      if (endIdx <= startIdx) return;
+
+      const currentIdx = Math.min(endIdx, startIdx + demoStep);
+      const currentStop = stops[currentIdx];
+      const destStop = stops[endIdx];
+      const stopsLeft = endIdx - currentIdx;
+      const meters = haversineMeters(currentStop.lat, currentStop.lng, destStop.lat, destStop.lng);
+
+      updateUserPin(currentStop.lat, currentStop.lng);
+      updateUI(stopsLeft, destStop.name, meters);
+      demoStep = (stopsLeft === 0) ? 0 : demoStep + 1;
+    }
+
+    loadRouteStops();
+  </script>
+</body>
+</html>
