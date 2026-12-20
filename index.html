@@ -635,7 +635,7 @@
       speak(text);
     }
 
-    /* --- ROUTECUE LOGIC (FIXED DESTINATION MATCHING) --- */
+    /* --- ROUTECUE LOGIC (ANY STATION ALLOWED AS ENDING STOP) --- */
     function buildStopsFromAnchors(names, anchors) {
       const n = names.length;
       return names.map((name, idx) => {
@@ -764,7 +764,6 @@
       for (let i = minIndex; i < stops.length; i++) {
         const cleanName = normalizeText(stops[i].name);
 
-        // Exact full phrase or alias segment match
         const segments = stops[i].name.split('/').map(s => normalizeText(s));
         for (const seg of segments) {
           if (seg.length >= 3 && (cleanSpoken === seg || cleanSpoken.includes(seg) || seg.includes(cleanSpoken))) {
@@ -812,12 +811,10 @@
     }
 
     function speakOnlyEnd() {
-      const sIdx = parseInt(document.getElementById('startStop').value, 10) || 0;
       listenOnce('Tell your ending stop.', (alts, raw) => {
-        let eIdx = matchStopFromAlternatives(alts, sIdx + 1);
-        if (eIdx === -1) eIdx = matchStopFromAlternatives(alts, 0);
-        if (eIdx === -1 || eIdx <= sIdx) {
-          document.getElementById('heardBox').innerText = `No clear destination match for "${raw}". Say a stop after ${stops[sIdx].name}.`;
+        const eIdx = matchStopFromAlternatives(alts, 0);
+        if (eIdx === -1) {
+          document.getElementById('heardBox').innerText = `No clear destination match for "${raw}". Try saying the stop name again.`;
           speak('Could not match that destination stop. Please try again.');
           return;
         }
@@ -847,11 +844,7 @@
           document.getElementById('startStop').value = String(sIdx);
 
           listenOnce('Tell your ending point.', (endAlts, rawEnd) => {
-            let eIdx = matchStopFromAlternatives(endAlts, sIdx + 1);
-            if (eIdx === -1) {
-              const anyIdx = matchStopFromAlternatives(endAlts, 0);
-              if (anyIdx > sIdx) eIdx = anyIdx;
-            }
+            const eIdx = matchStopFromAlternatives(endAlts, 0);
             if (eIdx === -1) {
               document.getElementById('heardBox').innerText =
                 `Could not match ending stop "${rawEnd}". Tap "Re-speak Ending Stop" to try again.`;
@@ -877,8 +870,8 @@
       const startSel = document.getElementById('startStop'), endSel = document.getElementById('endStop');
       startSel.innerHTML = ''; endSel.innerHTML = '';
       stops.forEach((s, i) => {
-        if (i < stops.length - 1) startSel.innerHTML += `<option value="${i}">${i + 1}. ${s.name}</option>`;
-        if (i > 0) endSel.innerHTML += `<option value="${i}">${i + 1}. ${s.name}</option>`;
+        startSel.innerHTML += `<option value="${i}">${i + 1}. ${s.name}</option>`;
+        endSel.innerHTML += `<option value="${i}">${i + 1}. ${s.name}</option>`;
       });
       startSel.value = '0';
       endSel.value = String(Math.min(stops.length - 1, 5));
@@ -891,8 +884,12 @@
       if (routeLine) map.removeLayer(routeLine);
       stopMarkers.forEach(m => map.removeLayer(m));
       stopMarkers = [];
-      if (endIdx <= startIdx) return;
-      const slice = stops.slice(startIdx, endIdx + 1);
+      if (startIdx === endIdx) return;
+
+      const slice = startIdx < endIdx
+        ? stops.slice(startIdx, endIdx + 1)
+        : stops.slice(endIdx, startIdx + 1).reverse();
+
       slice.forEach((s, i) => {
         stopMarkers.push(L.circleMarker([s.lat, s.lng], {
           radius: (i === 0 || i === slice.length - 1) ? 8 : 5,
@@ -938,7 +935,8 @@
         vibrateAlert([300, 150, 300]);
       } else {
         const startIdx = parseInt(document.getElementById('startStop').value, 10), endIdx = parseInt(document.getElementById('endStop').value, 10);
-        bar.style.width = Math.round((Math.max(0, Math.max(1, endIdx - startIdx) - stopsLeft) / Math.max(1, endIdx - startIdx)) * 100) + '%';
+        const total = Math.max(1, Math.abs(endIdx - startIdx));
+        bar.style.width = Math.round((Math.max(0, total - stopsLeft) / total) * 100) + '%';
         title.innerText = stopsLeft + ' Stops Remaining'; sub.innerText = destName + ' - ' + distText;
         speak(stopsLeft + ' stops left. ' + destName + ' is ' + distText + '.');
       }
@@ -971,10 +969,13 @@
     }
 
     function simulateNextStop() {
-      const startIdx = parseInt(document.getElementById('startStop').value, 10), endIdx = parseInt(document.getElementById('endStop').value, 10);
-      if (endIdx <= startIdx) return;
-      const currentIdx = Math.min(endIdx, startIdx + demoStep);
-      const stopsLeft = endIdx - currentIdx;
+      const startIdx = parseInt(document.getElementById('startStop').value, 10);
+      const endIdx = parseInt(document.getElementById('endStop').value, 10);
+      if (startIdx === endIdx) return;
+      const stepDir = startIdx < endIdx ? 1 : -1;
+      const totalStops = Math.abs(endIdx - startIdx);
+      const currentIdx = startIdx + Math.min(totalStops, demoStep) * stepDir;
+      const stopsLeft = Math.abs(endIdx - currentIdx);
       const meters = haversineMeters(stops[currentIdx].lat, stops[currentIdx].lng, stops[endIdx].lat, stops[endIdx].lng);
       updateUserPin(stops[currentIdx].lat, stops[currentIdx].lng);
       updateUI(stopsLeft, stops[endIdx].name, meters);
